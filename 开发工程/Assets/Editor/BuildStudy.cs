@@ -35,7 +35,7 @@ public static class BuildStudy {
   }
   var previous=AssetDatabase.LoadAssetAtPath<AnimatorController>("Assets/Resources/Knight.controller");if(previous!=null)AssetDatabase.DeleteAsset("Assets/Resources/Knight.controller");
   var kc=AnimatorController.CreateAnimatorControllerAtPath("Assets/Resources/Knight.controller");
-  string[] states={"Idle","Run","Jump","Fall","Roll","Attack1","Attack2","Attack3","Hurt","Death"};
+  string[] states={"Idle","Run","Jump","Fall","Roll","Block","Attack1","Attack2","Attack3","Hurt","Death"};
   foreach(string name in states){var clip=AssetDatabase.LoadAssetAtPath<AnimationClip>(art+"Animations/HeroKnight_"+name+".anim");if(clip==null)throw new System.Exception("Missing Knight "+name);var st=kc.layers[0].stateMachine.AddState(name);st.motion=clip;Debug.Log("KNIGHT_CLIP "+name+" length="+clip.length);}
   var knight=new GameObject("Hero Knight");var sr=knight.AddComponent<SpriteRenderer>();
   var sprites=AssetDatabase.LoadAllAssetsAtPath(art+"Sprites/HeroKnight.png");foreach(var a in sprites)if(a is Sprite){sr.sprite=(Sprite)a;break;}

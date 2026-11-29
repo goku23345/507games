@@ -1,0 +1,830 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public partial class KnightLevel
+{
+    static readonly Color SevenPurple = new Color(.74f, .37f, 1f);
+    const float SevenShotRadius = .14f, SevenShotSpeed = 8.5f, SevenRangedSwitch = 2.65f;
+    const float SevenTutorialParryLead = .28f;
+    const double SevenComboPressWindow = .5;
+    const float SevenSlashTimeScale = 1.25f, SevenSlashEffectScale = 2f;
+    const float SevenDownwardSlashPivotHeight = 1f;
+    const int SevenCleaveStarFrame = 1, SevenCleaveSwingFrame = 7, SevenCleaveGroundImpactFrame = 11;
+
+    sealed class SevenSlashTiming
+    {
+        readonly string resource;
+        readonly string[] alternateColors;
+        readonly List<Sprite[]> colors = new List<Sprite[]>();
+        readonly int firstHitFrame, firstRecoveryFrame;
+        readonly RectInt[][] hitBoxes;
+        readonly float pixelsPerUnit, bodyContactPose;
+        public readonly float Lead, Speed, Duration, EffectScale, HeightOffset;
+        public float HitStart { get; private set; }
+        public float HitEnd { get; private set; }
+        public Sprite[] Sprites { get; private set; }
+        public IReadOnlyList<RectInt[]> HitFrames => hitBoxes;
+        float[] frameTimes;
+
+        public SevenSlashTiming(string resource, int firstHitFrame, RectInt[][] hitBoxes,
+            float lead, float speed, float duration, float pixelsPerUnit, float bodyContactPose,
+            float effectScale = SevenSlashEffectScale, float heightOffset = 0f, params string[] alternateColors)
+        {
+            this.resource = "AttackFx/" + resource;
+            this.alternateColors = alternateColors;
+            this.firstHitFrame = firstHitFrame;
+            this.hitBoxes = hitBoxes;
+            firstRecoveryFrame = firstHitFrame + hitBoxes.Length;
+            this.pixelsPerUnit = pixelsPerUnit;
+            this.bodyContactPose = bodyContactPose;
+            Lead = lead * SevenSlashTimeScale;
+            Speed = speed / SevenSlashTimeScale;
+            Duration = duration * SevenSlashTimeScale;
+            EffectScale = effectScale;
+            HeightOffset = heightOffset;
+            HitStart = FrameStart(firstHitFrame);
+            HitEnd = FrameStart(firstRecoveryFrame);
+        }
+
+        public void Load()
+        {
+            if (!LoadPixelFxAtlas(resource, pixelsPerUnit, out var sprites, out var durations) ||
+                durations.Length < firstRecoveryFrame) return;
+            Sprites = sprites;
+            colors.Add(sprites);
+            foreach (string variant in alternateColors)
+                if (LoadPixelFxAtlas(resource, pixelsPerUnit, out var alternate, out _, "AttackFx/" + variant))
+                    colors.Add(alternate);
+            frameTimes = new float[durations.Length + 1];
+            for (int i = 0; i < durations.Length; i++) frameTimes[i + 1] = frameTimes[i] + durations[i];
+            HitStart = FrameStart(firstHitFrame);
+            HitEnd = FrameStart(firstRecoveryFrame);
+        }
+
+        public Sprite[] PickColor() => colors[Random.Range(0, colors.Count)];
+
+        public float FrameStart(int frame) => Lead + (frameTimes == null ? frame * .033f : frameTimes[frame]) / Speed;
+
+        public RectInt[] HitBoxes(float age)
+        {
+            int frame = firstHitFrame;
+            while (frame < firstRecoveryFrame - 1 && age >= FrameStart(frame + 1)) frame++;
+            return hitBoxes[frame - firstHitFrame];
+        }
+
+        public float BodyTime(float age)
+        {
+            if (age < HitStart) return bodyContactPose * age / HitStart;
+            return Mathf.Lerp(bodyContactPose, 1f, Mathf.InverseLerp(HitStart, Duration, age));
+        }
+    }
+
+    // Blade and impact bounds for consecutive active frames, measured from each atlas cell's top-left.
+    // Diffuse glows, sparks and smoke are excluded.
+    static readonly RectInt[][] SevenSwordFrameBoxes =
+    {
+        new[] { new RectInt(33, 41, 20, 9), new RectInt(48, 38, 26, 9), new RectInt(69, 40, 17, 13),
+            new RectInt(77, 48, 14, 17), new RectInt(79, 60, 11, 14) },
+        new[] { new RectInt(34, 41, 19, 9), new RectInt(48, 37, 26, 10), new RectInt(69, 39, 17, 14),
+            new RectInt(77, 47, 14, 19), new RectInt(76, 62, 12, 18) },
+        new[] { new RectInt(34, 41, 19, 9), new RectInt(48, 37, 26, 10), new RectInt(69, 39, 17, 15),
+            new RectInt(77, 47, 14, 20), new RectInt(75, 63, 13, 18) },
+        new[] { new RectInt(34, 41, 19, 9), new RectInt(48, 38, 26, 9), new RectInt(69, 40, 17, 14),
+            new RectInt(77, 47, 14, 20), new RectInt(74, 63, 13, 17) },
+        new[] { new RectInt(42, 40, 11, 8), new RectInt(48, 38, 26, 9), new RectInt(69, 40, 17, 14),
+            new RectInt(77, 48, 14, 20), new RectInt(75, 64, 12, 15) }
+    };
+
+    static readonly RectInt[][] SevenSweepFrameBoxes =
+    {
+        new[] { new RectInt(57, 59, 22, 8), new RectInt(76, 62, 40, 7), new RectInt(112, 61, 29, 8) },
+        new[] { new RectInt(58, 60, 24, 8), new RectInt(78, 63, 43, 7), new RectInt(117, 60, 25, 8),
+            new RectInt(137, 57, 15, 9) },
+        new[] { new RectInt(57, 60, 27, 9), new RectInt(81, 63, 41, 8), new RectInt(119, 59, 25, 10),
+            new RectInt(140, 55, 17, 11), new RectInt(146, 49, 10, 9) },
+        new[] { new RectInt(57, 60, 28, 10), new RectInt(82, 63, 42, 8), new RectInt(120, 59, 25, 10),
+            new RectInt(139, 54, 20, 12), new RectInt(145, 48, 12, 10) },
+        new[] { new RectInt(57, 61, 29, 9), new RectInt(82, 63, 42, 8), new RectInt(120, 59, 25, 10),
+            new RectInt(139, 55, 20, 11), new RectInt(146, 49, 12, 11) },
+        new[] { new RectInt(59, 61, 28, 9), new RectInt(83, 63, 42, 8), new RectInt(121, 59, 24, 10),
+            new RectInt(140, 56, 20, 11), new RectInt(147, 51, 12, 10) }
+    };
+
+    static readonly RectInt[][] SevenCleaveFrameBoxes =
+    {
+        new[] { new RectInt(60, 39, 19, 11), new RectInt(73, 44, 18, 11), new RectInt(84, 49, 16, 11) },
+        new[] { new RectInt(65, 39, 19, 12), new RectInt(80, 45, 18, 14), new RectInt(91, 54, 15, 20),
+            new RectInt(94, 69, 14, 22) },
+        new[] { new RectInt(63, 39, 20, 12), new RectInt(80, 45, 19, 12), new RectInt(91, 54, 16, 23),
+            new RectInt(86, 73, 26, 23), new RectInt(77, 91, 44, 12) },
+        new[] { new RectInt(78, 43, 19, 13), new RectInt(92, 52, 16, 25), new RectInt(88, 74, 23, 21),
+            new RectInt(72, 92, 55, 12) },
+        new[] { new RectInt(90, 47, 15, 18), new RectInt(93, 61, 17, 22), new RectInt(83, 75, 33, 21),
+            new RectInt(69, 91, 60, 13) }
+    };
+
+    // The hit window starts at the first marked frame and ends after the last marked frame.
+    readonly SevenSlashTiming[] sevenSlashTimings =
+    {
+        new SevenSlashTiming("sword-slash", 1, SevenSwordFrameBoxes, .055f, 1.65f, .26f, 36f, 2f / 6f,
+            alternateColors: new[] { "sword-slash-02e94d64", "sword-slash-09b86131", "sword-slash-aa631d8e" }),
+        new SevenSlashTiming("spear-sweep-422ce90b", 1, SevenSweepFrameBoxes, .045f, 1.8f, .28f, 44f, 1f / 6f,
+            effectScale: SevenSlashEffectScale * 1.2f, heightOffset: .45f,
+            alternateColors: new[] { "spear-sweep-1168aea5", "spear-sweep" }),
+        new SevenSlashTiming("heavy-cleave-f7fd6afa", 9, SevenCleaveFrameBoxes, 0, 1.1f, .58f, 44f, 2f / 8f,
+            effectScale: SevenSlashEffectScale * 1.5f,
+            alternateColors: new[] { "heavy-cleave-19890110", "heavy-cleave-86294eef", "heavy-cleave-c98761e0" })
+    };
+
+    readonly struct SevenSlashPlacement
+    {
+        public readonly Vector2 position;
+        public readonly int direction;
+        public readonly float posture;
+        public readonly bool downward;
+
+        public SevenSlashPlacement(float x, float y, int direction, bool low, bool downward = false)
+            : this(new Vector2(x, y), direction, low ? .55f : 1f, downward)
+        {
+        }
+
+        SevenSlashPlacement(Vector2 position, int direction, float posture, bool downward)
+        {
+            this.position = position;
+            this.direction = direction;
+            this.posture = posture;
+            this.downward = downward;
+        }
+
+        public SevenSlashPlacement At(float x, float y) => new SevenSlashPlacement(new Vector2(x, y), direction, posture, downward);
+    }
+
+    sealed class SevenSlashEffect
+    {
+        public SevenSlashTiming timing;
+        public Sprite[] sprites;
+        public SpriteRenderer renderer;
+        public float age;
+        public int frame, strike;
+        public SevenSlashPlacement placement;
+        public bool onGround, plantedImpact;
+        public HashSet<Foe> continuingHits;
+        public Transform pixelRoot;
+        public List<SevenSlashPixel> pixels;
+        public bool IsContinuing => continuingHits != null && age < timing.Duration;
+        public bool IsContinuingActive => IsContinuing && age >= timing.HitStart && age < timing.HitEnd;
+    }
+
+    struct SevenSlashPixel
+    {
+        public SpriteRenderer renderer;
+        public Vector2 origin, velocity;
+        public Color color;
+        public float born, duration;
+        public int glitchPhase;
+    }
+
+    static readonly Color[] SevenSlashPixelPalette =
+    {
+        new Color32(53, 243, 255, 255), new Color32(255, 55, 187, 255),
+        new Color32(176, 97, 255, 255), new Color32(229, 250, 255, 255)
+    };
+    const float SevenSlashPixelDrag = 23f, SevenSlashPixelFadeStart = .025f;
+    readonly System.Random sevenSlashPixelRandom = new System.Random();
+    Sprite sevenSlashPixelSprite;
+
+    readonly List<SevenSlashEffect> sevenSlashEffects = new List<SevenSlashEffect>(4);
+    SevenSlashEffect sevenTrackingSlash;
+    readonly Queue<double> sevenSlashInputs = new Queue<double>(2);
+    double sevenLastSlashPress = double.NegativeInfinity;
+    bool sevenCleaveAirCharging;
+    SevenSlashTiming SevenCurrentSlash => sevenSlashTimings[combo - 1];
+    bool SevenSlashHasHitbox => atk >= 0 && atk >= SevenCurrentSlash.HitStart && atk < SevenCurrentSlash.HitEnd;
+
+    void StartSevenSlashEffect()
+    {
+        sevenTrackingSlash = null;
+        var timing = SevenCurrentSlash;
+        if (timing.Sprites == null) return;
+        var placement = AimSevenAirSlash(timing, combo, SevenSlashAt(x, y));
+        var fx = new GameObject($"攻擊特效 {combo}").AddComponent<SpriteRenderer>();
+        fx.transform.SetParent(SevenCurrent.root.transform, false);
+        fx.sortingOrder = 20;
+        fx.enabled = false;
+        sevenTrackingSlash = new SevenSlashEffect
+        {
+            timing = timing, sprites = timing.PickColor(), renderer = fx, strike = combo, placement = placement, onGround = grounded
+        };
+        sevenSlashEffects.Add(sevenTrackingSlash);
+        PresentSevenSlashEffect(x, y);
+    }
+
+    void TickSevenSlashEffects(float dt)
+    {
+        if (sevenTrackingSlash != null && !sevenTrackingSlash.plantedImpact &&
+            sevenTrackingSlash.age < sevenTrackingSlash.timing.HitEnd)
+        {
+            var slash = sevenTrackingSlash;
+            var placement = SevenSlashAt(x, y);
+            slash.placement = slash.age < slash.timing.HitStart ? AimSevenAirSlash(slash.timing, slash.strike, placement) : placement;
+            slash.onGround = grounded;
+        }
+        for (int i = sevenSlashEffects.Count - 1; i >= 0; i--)
+        {
+            var effect = sevenSlashEffects[i];
+            float previousAge = effect.age;
+            if (effect.IsContinuing && !effect.plantedImpact)
+            {
+                effect.placement = effect.placement.At(x, y);
+                effect.onGround = grounded;
+            }
+            effect.age = effect == sevenTrackingSlash && atk >= 0 ? atk : effect.age + dt;
+            bool groundImpact = CrossedSevenCleaveImpact(effect.strike, effect.onGround, effect.timing, previousAge, effect.age);
+            if (groundImpact)
+            {
+                effect.plantedImpact = true;
+                PlaceSevenSlashEffect(effect, effect.placement);
+                if (effect.continuingHits != null) sevenCleaveShakeRemaining = SevenCleaveShakeDuration;
+            }
+            var frames = effect.sprites;
+            if (effect.age < previousAge) effect.frame = 0;
+            while (effect.frame < frames.Length && effect.age >= effect.timing.FrameStart(effect.frame + 1)) effect.frame++;
+            if (effect.frame == frames.Length)
+            {
+                if (effect == sevenTrackingSlash) sevenTrackingSlash = null;
+                RetireSevenSlashEffect(effect);
+                sevenSlashEffects.RemoveAt(i);
+            }
+            else if (effect.age >= effect.timing.Lead)
+            {
+                effect.renderer.sprite = frames[effect.frame];
+                effect.renderer.enabled = true;
+                TickSevenSlashPixels(effect, previousAge, groundImpact);
+            }
+        }
+    }
+
+    void TickSevenSlashPixels(SevenSlashEffect effect, float previousAge, bool groundImpact)
+    {
+        var timing = effect.timing;
+        if (previousAge < timing.HitStart && effect.age >= timing.HitStart)
+            EmitSevenSlashPixels(effect, timing.HitStart, effect.strike == 1 ? 21 : 24);
+
+        float followup = Mathf.Lerp(timing.HitStart, timing.HitEnd, .42f);
+        if (effect.strike < 3 && previousAge < followup && effect.age >= followup)
+            EmitSevenSlashPixels(effect, followup, 10);
+        if (groundImpact)
+            EmitSevenSlashPixels(effect, timing.FrameStart(SevenCleaveGroundImpactFrame), 19, groundImpact: true);
+
+        if (effect.pixels == null) return;
+        float pixelsPerUnit = effect.sprites[0].pixelsPerUnit;
+        foreach (var pixel in effect.pixels)
+        {
+            float age = Mathf.Max(0, effect.age - pixel.born);
+            pixel.renderer.enabled = age < pixel.duration;
+            if (!pixel.renderer.enabled) continue;
+            float travel = (1f - Mathf.Exp(-SevenSlashPixelDrag * age)) / SevenSlashPixelDrag;
+            Vector2 offset = pixel.origin + pixel.velocity * travel;
+
+            // Step the motion in sprite pixels and give some fragments a brief scanline jump.
+            bool glitch = (Mathf.FloorToInt(age * 70f) + pixel.glitchPhase) % 8 == 0;
+            offset.x = Mathf.Round(offset.x) + (glitch ? 3f : 0f);
+            offset.y = Mathf.Round(offset.y);
+            pixel.renderer.transform.localPosition = offset / pixelsPerUnit;
+            float fade = 1f - Mathf.InverseLerp(SevenSlashPixelFadeStart, pixel.duration, age);
+            pixel.renderer.color = NeonOpacity(pixel.color, fade * fade * (glitch ? .45f : 1f));
+        }
+    }
+
+    void EmitSevenSlashPixels(SevenSlashEffect effect, float age, int count, bool groundImpact = false)
+    {
+        if (effect.pixelRoot == null)
+        {
+            effect.pixelRoot = new GameObject("故障像素").transform;
+            effect.pixelRoot.SetParent(effect.renderer.transform, false);
+            effect.pixelRoot.localScale = new Vector3(effect.placement.direction, 1f, 1f);
+            effect.pixels = new List<SevenSlashPixel>(43);
+        }
+
+        if (sevenSlashPixelSprite == null)
+            sevenSlashPixelSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.one * .5f, 1f);
+
+        var frame = effect.sprites[0];
+        var strips = effect.timing.HitBoxes(age);
+        var random = sevenSlashPixelRandom;
+        for (int i = 0; i < count; i++)
+        {
+            var strip = groundImpact ? strips[strips.Length - 1] : strips[i % strips.Length];
+            bool upper = groundImpact || random.Next(2) == 0;
+            bool streak = random.Next(3) == 0;
+            int size = random.Next(2, 4);
+            int width = streak ? random.Next(5, 12) : size;
+            int height = streak ? random.Next(1, 3) : size;
+            var sprite = new GameObject("Pixel").AddComponent<SpriteRenderer>();
+            sprite.transform.SetParent(effect.pixelRoot, false);
+            sprite.transform.localScale = new Vector3(width / frame.pixelsPerUnit, height / frame.pixelsPerUnit, 1f);
+            sprite.sprite = sevenSlashPixelSprite;
+            sprite.sortingLayerID = effect.renderer.sortingLayerID;
+            sprite.sortingOrder = effect.renderer.sortingOrder + 1;
+            int spread = random.Next(2, 8);
+            float sourceY = upper ? strip.yMin - spread : strip.yMax + spread;
+            effect.pixels.Add(new SevenSlashPixel
+            {
+                renderer = sprite,
+                origin = new Vector2(random.Next(strip.xMin, strip.xMax) - frame.pivot.x,
+                    frame.rect.height - frame.pivot.y - sourceY),
+                velocity = new Vector2(random.Next(170, 465) * (random.Next(groundImpact ? 2 : 3) == 0 ? -1 : 1),
+                    random.Next(135, 355) * (upper ? 1 : -1)),
+                color = SevenSlashPixelPalette[random.Next(SevenSlashPixelPalette.Length)],
+                born = age, duration = random.Next(120, 206) * .001f,
+                glitchPhase = random.Next(8)
+            });
+        }
+    }
+
+    void PresentSevenSlashEffect(float px, float py)
+    {
+        if (sevenTrackingSlash != null && !sevenTrackingSlash.plantedImpact && atk >= 0 && atk < sevenTrackingSlash.timing.HitEnd)
+            PlaceSevenSlashEffect(sevenTrackingSlash, SevenSlashAt(px, py));
+        foreach (var effect in sevenSlashEffects)
+            if (effect.IsContinuing && !effect.plantedImpact)
+                PlaceSevenSlashEffect(effect, effect.placement.At(px, py));
+    }
+
+    SevenSlashPlacement SevenSlashAt(float px, float py)
+    {
+        if (sevenTrackingSlash != null && sevenTrackingSlash.plantedImpact)
+            return sevenTrackingSlash.placement;
+        if (sevenTrackingSlash != null && sevenTrackingSlash.placement.downward)
+            return sevenTrackingSlash.placement.At(px, py);
+        return new SevenSlashPlacement(px, py, face, sevenLow);
+    }
+
+    SevenSlashPlacement AimSevenAirSlash(SevenSlashTiming timing, int strike, SevenSlashPlacement placement)
+    {
+        if (strike >= 3 || grounded || placement.downward) return placement;
+        var downward = new SevenSlashPlacement(x, y, placement.direction, false, downward: true);
+        foreach (var enemy in SevenCurrent.enemies)
+        {
+            var foe = enemy.foe;
+            if (foe.hp <= 0 || foe.y >= y) continue;
+            Rect body = EnemyBody(foe);
+            foreach (var boxes in timing.HitFrames)
+                if (SlashOverlaps(body, boxes, timing, downward)) return downward;
+        }
+        return placement;
+    }
+
+    static void PlaceSevenSlashEffect(SevenSlashEffect effect, SevenSlashPlacement placement)
+    {
+        var fx = effect.renderer;
+        fx.transform.position = SevenSlashOrigin(effect.timing, placement);
+        fx.transform.localScale = SevenSlashScale(effect.timing);
+        fx.transform.localRotation = Quaternion.Euler(0f, 0f, placement.downward ? -90f * placement.direction : 0f);
+        fx.flipX = placement.direction < 0;
+        if (effect.pixelRoot != null) effect.pixelRoot.localScale = new Vector3(placement.direction, 1f, 1f);
+    }
+
+    static Vector3 SevenSlashOrigin(SevenSlashTiming timing, SevenSlashPlacement placement)
+    {
+        float height = timing.HeightOffset * placement.posture;
+        Vector2 pivot = placement.position;
+        if (placement.downward)
+        {
+            // Rotate the horizontal stroke around the character's torso.
+            pivot.x += (height - SevenDownwardSlashPivotHeight) * placement.direction;
+            pivot.y += SevenDownwardSlashPivotHeight;
+        }
+        else pivot.y += height;
+        return new Vector3(pivot.x, pivot.y, -2.15f);
+    }
+
+    static Vector3 SevenSlashScale(SevenSlashTiming timing) =>
+        new Vector3(timing.EffectScale, timing.EffectScale, 1f);
+
+    RectInt[] ActiveSevenSlashBoxes() =>
+        SevenSlashHasHitbox && SevenCurrentSlash.Sprites != null
+            ? SevenCurrentSlash.HitBoxes(atk)
+            : null;
+
+    Rect SevenSlashWorldBox(RectInt pixels) => SlashWorldBox(pixels, SevenCurrentSlash, SevenSlashAt(x, y));
+
+    static Rect SlashWorldBox(RectInt pixels, SevenSlashTiming timing, SevenSlashPlacement placement)
+    {
+        Sprite frame = timing.Sprites[0];
+        Vector3 origin = SevenSlashOrigin(timing, placement);
+        Vector3 scale = SevenSlashScale(timing) / frame.pixelsPerUnit;
+        float localLeft = (pixels.xMin - frame.pivot.x) * scale.x;
+        float localRight = (pixels.xMax - frame.pivot.x) * scale.x;
+        float bottom = (frame.rect.height - frame.pivot.y - pixels.yMax) * scale.y;
+        if (placement.downward)
+        {
+            float top = bottom + pixels.height * scale.y;
+            return new Rect(origin.x + (placement.direction > 0 ? bottom : -top), origin.y - localRight,
+                pixels.height * scale.y, pixels.width * scale.x);
+        }
+        return new Rect(origin.x + (placement.direction > 0 ? localLeft : -localRight), origin.y + bottom,
+            pixels.width * scale.x, pixels.height * scale.y);
+    }
+
+    bool SevenSlashOverlaps(Foe enemy, RectInt[] hitBoxes)
+    {
+        if (hitBoxes == null) return PlayerOverlaps(enemy);
+        return SlashOverlaps(EnemyBody(enemy), hitBoxes, SevenCurrentSlash, SevenSlashAt(x, y));
+    }
+
+    static bool SlashOverlaps(Rect body, RectInt[] hitBoxes, SevenSlashTiming timing, SevenSlashPlacement placement)
+    {
+        foreach (RectInt box in hitBoxes)
+            if (SlashWorldBox(box, timing, placement).Overlaps(body)) return true;
+        return false;
+    }
+
+    static bool CrossedSevenCleaveImpact(int strike, bool onGround, SevenSlashTiming timing, float previous, float next)
+    {
+        if (strike != 3 || !onGround) return false;
+        float impact = timing.FrameStart(SevenCleaveGroundImpactFrame);
+        return previous < impact && next >= impact;
+    }
+
+    void AdvanceSevenSlash(float dt)
+    {
+        if (atk < 0) return;
+        var timing = SevenCurrentSlash;
+        float previous = atk;
+        atk += dt;
+        if (combo == 3 && previous < timing.HitStart)
+            AdvanceSevenCleaveWindup(timing);
+        if (CrossedSevenCleaveImpact(combo, grounded, timing, previous, atk))
+            sevenCleaveShakeRemaining = SevenCleaveShakeDuration;
+        if (atk >= timing.Duration) atk = -1;
+    }
+
+    void AdvanceSevenCleaveWindup(SevenSlashTiming timing)
+    {
+        float swingStart = timing.FrameStart(SevenCleaveSwingFrame);
+        if (!grounded && !SevenCleaveNearLanding(timing.HitStart - swingStart + SevenStep))
+        {
+            float starStart = timing.FrameStart(SevenCleaveStarFrame);
+            atk = starStart + Mathf.Repeat(Mathf.Max(0, atk - starStart), swingStart - starStart);
+            sevenCleaveAirCharging = true;
+            return;
+        }
+        if (sevenCleaveAirCharging)
+        {
+            atk = swingStart;
+            sevenCleaveAirCharging = false;
+        }
+        if (!grounded) atk = Mathf.Min(atk, timing.HitStart - .0001f);
+    }
+
+    bool SevenCleaveNearLanding(float lead)
+    {
+        if (vy >= 0) return false;
+        float bottom = y + vy * lead - .5f * gravity * lead * lead;
+        var room = SevenCurrent;
+        foreach (var floor in room.floors)
+            if (SevenLandingSurfaceWithin(floor, bottom)) return true;
+        foreach (var stairs in room.stairs)
+            if (x >= stairs.bounds.xMin && x <= stairs.bounds.xMax &&
+                SevenLandingSurfaceWithin(new Platform(stairs.bounds.xMin, stairs.bounds.xMax, stairs.TopAt(x)), bottom))
+                return true;
+        foreach (var platform in room.lifts)
+            if (SevenLandingSurfaceWithin(platform.Surface, bottom)) return true;
+        return sevenStage == 6 && lift.gameObject.activeSelf &&
+            SevenLandingSurfaceWithin(lift.GetComponent<WhiteboxPlatform>().Surface, bottom);
+    }
+
+    bool SevenLandingSurfaceWithin(Platform floor, float bottom) =>
+        x >= floor.left - .18f && x <= floor.right + .18f && floor.top >= bottom && floor.top <= y + .031f;
+
+    void ClearSevenSlashEffects()
+    {
+        foreach (var effect in sevenSlashEffects)
+            RetireSevenSlashEffect(effect);
+        sevenSlashEffects.Clear();
+        sevenTrackingSlash = null;
+    }
+
+    void RetireSevenSlashEffect(SevenSlashEffect effect)
+    {
+        var root = effect.renderer.gameObject;
+        root.SetActive(false);
+        Destroy(root);
+    }
+
+    void QueueSevenSlash(double time)
+    {
+        // Allow both follow-up presses to arrive before the first slash has finished.
+        if (sevenSlashInputs.Count < 2) sevenSlashInputs.Enqueue(time);
+    }
+
+    bool TryStartSevenSlash(int requestedFace)
+    {
+        if (sevenSlashInputs.Count == 0) return false;
+        double press = sevenSlashInputs.Peek();
+        int next = combo > 0 && combo < sevenSlashTimings.Length && press - sevenLastSlashPress <= SevenComboPressWindow
+            ? combo + 1 : 1;
+        if (atk >= 0 && (next == 1 || atk < SevenCurrentSlash.HitEnd)) return false;
+        foreach (var effect in sevenSlashEffects)
+            if (effect.IsContinuingActive) return false;
+
+        sevenLastSlashPress = sevenSlashInputs.Dequeue();
+        CancelSevenDodge();
+        face = requestedFace;
+        atk = 0;
+        combo = next;
+        sevenCleaveAirCharging = combo == 3 && !grounded;
+        swingHits.Clear();
+        StartSevenSlashEffect();
+        return true;
+    }
+
+    void CancelSevenSlash(bool keepFreshInput = false, bool keepCombo = false)
+    {
+        bool preserveCombo = keepCombo && (atk < 0 || atk >= SevenCurrentSlash.HitStart);
+        if (!preserveCombo && (!keepFreshInput || atk >= 0)) sevenSlashInputs.Clear();
+        if (sevenTrackingSlash != null && atk >= 0)
+        {
+            if (atk >= sevenTrackingSlash.timing.HitStart)
+            {
+                // Continue the released blade independently while preserving the swing's facing and hit history.
+                sevenTrackingSlash.continuingHits = new HashSet<Foe>(swingHits);
+            }
+            else
+            {
+                RetireSevenSlashEffect(sevenTrackingSlash);
+                sevenSlashEffects.Remove(sevenTrackingSlash);
+            }
+        }
+        sevenTrackingSlash = null;
+        sevenCleaveAirCharging = false;
+        atk = -1;
+        if (preserveCombo) return;
+        combo = 0;
+        sevenLastSlashPress = double.NegativeInfinity;
+    }
+
+    void BeginSevenHurt()
+    {
+        CancelSevenSlash();
+        if (hp > 0)
+        {
+            sevenHurtRemaining = SevenHurtDuration;
+            Play("Hurt");
+        }
+        BeginSevenImpact();
+    }
+
+    sealed class SevenShot
+    {
+        public Transform visual;
+        public float x, y, vx, remaining;
+    }
+
+    readonly List<SevenShot> sevenShots = new List<SevenShot>();
+    readonly Stack<Transform> sevenShotPool = new Stack<Transform>();
+
+    bool IsSevenCombatTutorial => sevenStage == 3 || sevenStage == 4;
+
+    Foe SevenTutorialParryTarget()
+    {
+        if (!IsSevenCombatTutorial) return null;
+        foreach (var enemy in SevenCurrent.enemies)
+        {
+            var e = enemy.foe;
+            if (e.hp <= 0 || enemy.shooting || !EnemyOverlaps(e)) continue;
+            bool windingUp = e.state == 1 && e.t >= tuning.enemyWindup - SevenTutorialParryLead;
+            bool aboutToHit = e.state == 2 && !e.ramHit;
+            if (windingUp || aboutToHit) return e;
+        }
+        return null;
+    }
+
+    bool TrySevenTutorialParry()
+    {
+        if (sevenHurtRemaining > 0) return false;
+        var e = SevenTutorialParryTarget();
+        if (e == null) return false;
+        CancelSevenDodge();
+        sevenDodgeCarry = 0;
+        CancelSevenSlash();
+        buffer = 0;
+        face = e.x >= x ? 1 : -1;
+        sevenParryCooldown = .54f;
+        SevenParrySuccess();
+        e.state = 3;
+        e.t = 0;
+        e.ramHit = true;
+        e.anim.CrossFadeInFixedTime("Idle", .06f);
+        if (sevenStage == 4) Debug.Log("SEVEN_RANGED_MELEE_PARRIED");
+        return true;
+    }
+
+    bool TrySevenParry(Foe e)
+    {
+        if (sevenParry < .04f || sevenParry > .22f || (e.x - x) * face < -.08f) return false;
+        SevenParrySuccess();
+        return true;
+    }
+
+    void SevenParrySuccess()
+    {
+        sevenParry = .25f;
+        sevenLessons |= 32;
+        sevenDirty = true;
+        SevenSound(SevenTone.Accept);
+        SevenMessage(IsSevenCombatTutorial ? "彈反成功 · 敵人出現破綻" : "彈反成功。趁敵人失衡按 J 反擊。", SevenNotice.Parry);
+        Debug.Log("SEVEN_PARRY");
+    }
+
+    void TickSevenCombat(float dt)
+    {
+        bool slashActive = SevenSlashHasHitbox;
+        RectInt[] hitBoxes = ActiveSevenSlashBoxes();
+        foreach (var enemy in SevenCurrent.enemies)
+        {
+            var e = enemy.foe;
+            if (e.hp <= 0) continue;
+            TickSevenContinuingSlashHits(enemy);
+            if (e.hp > 0 && slashActive && SevenSlashOverlaps(e, hitBoxes) && swingHits.Add(e))
+                ApplySevenSlashDamage(enemy, combo);
+            if (e.hp == 0) continue;
+            if (e.exitGuard)
+            {
+                TickBoss(e, dt);
+                if (hp <= 0) return;
+            }
+            else TickSevenEnemy(enemy, dt);
+        }
+        TickSevenShots(dt);
+    }
+
+    void TickSevenContinuingSlashHits(SevenEnemy enemy)
+    {
+        var e = enemy.foe;
+        if (e.hp <= 0) return;
+        Rect body = EnemyBody(e);
+        foreach (var effect in sevenSlashEffects)
+        {
+            if (!effect.IsContinuingActive || effect.continuingHits.Contains(e) ||
+                !SlashOverlaps(body, effect.timing.HitBoxes(effect.age), effect.timing, effect.placement)) continue;
+            effect.continuingHits.Add(e);
+            ApplySevenSlashDamage(enemy, effect.strike);
+            if (e.hp == 0) break;
+        }
+    }
+
+    void ApplySevenSlashDamage(SevenEnemy enemy, int strike)
+    {
+        var e = enemy.foe;
+        int amount = strike == 3 ? tuning.thirdAttackDamage : tuning.attackDamage;
+        if (e.state == 3) amount = Mathf.RoundToInt(amount * tuning.counterMultiplier);
+        int before = e.hp;
+        e.hp = Mathf.Max(0, e.hp - amount);
+        if (e.hp < before)
+        {
+            enemy.health.Observe(e.hp);
+            if (hp > 0) BeginSevenImpact();
+        }
+        if (e.hp != 0) return;
+        e.state = 4;
+        e.anim.CrossFadeInFixedTime("Fall", .1f);
+        if (e.exitGuard)
+        {
+            SevenMessage("Boss 已擊敗。向右進入傳送門。");
+            Debug.Log("SEVEN_BOSS_DEFEATED");
+        }
+        else if (SevenClear()) SevenMessage("已清場。向右前進。");
+    }
+
+    void TickSevenEnemy(SevenEnemy enemy, float dt)
+    {
+        var e = enemy.foe;
+        float distance = Mathf.Abs(e.x - x);
+        bool sameLevel = Mathf.Abs(e.y - y) < 1.05f;
+        e.t += dt;
+        switch (e.state)
+        {
+            case 0:
+                if (distance > (enemy.ranged ? 14 : 10) || distance < .02f && !sameLevel) return;
+                e.face = x >= e.x ? 1 : -1;
+                enemy.shooting = enemy.ranged && (distance > SevenRangedSwitch || !sameLevel);
+                if (enemy.shooting || (distance <= 1.65f && sameLevel))
+                {
+                    e.state = 1;
+                    e.t = 0;
+                    e.anim.CrossFadeInFixedTime("Idle", .07f);
+                    if (sevenStage == 4 && enemy.shooting) SevenMessage("紫光是遠程射擊。找掩體或按 " + SevenGameKey("Shift") + " 閃避。", SevenNotice.Warning);
+                }
+                else if (distance > 1.65f)
+                {
+                    e.x = Mathf.Clamp(e.x + e.face * tuning.enemyChase * dt, e.left, e.right);
+                    if (!e.anim.GetCurrentAnimatorStateInfo(0).IsName("Walk"))
+                        e.anim.CrossFadeInFixedTime("Walk", .08f);
+                }
+                break;
+            case 1:
+                if (e.t < (enemy.shooting ? .88f : tuning.enemyWindup)) return;
+                e.state = 2;
+                e.t = 0;
+                e.ramHit = false;
+                e.anim.CrossFadeInFixedTime("Attack", .06f);
+                if (enemy.shooting) FireSevenShot(e);
+                break;
+            case 2:
+                if (!enemy.shooting && !e.ramHit && EnemyOverlaps(e))
+                {
+                    e.ramHit = true;
+                    if (TrySevenParry(e))
+                    {
+                        e.state = 3;
+                        e.t = 0;
+                        return;
+                    }
+                    int before = hp;
+                    Damage(e);
+                    if (hp < before) SevenMessage("近戰命中。白光亮起時，可用 " + SevenGameKey("K") + " 招架。", SevenNotice.Warning);
+                    if (enemy.ranged) Debug.Log("SEVEN_RANGED_MELEE");
+                }
+                if (e.t >= tuning.enemyActive)
+                {
+                    e.state = 3;
+                    e.t = 0;
+                }
+                break;
+            case 3:
+                if (e.t >= tuning.enemyRecovery)
+                {
+                    e.state = 0;
+                    e.t = 0;
+                }
+                break;
+        }
+    }
+
+    void FireSevenShot(Foe e)
+    {
+        var visual = sevenShotPool.Count > 0 ? sevenShotPool.Pop() :
+            Box("遠程彈體", Vector3.zero, new Vector3(.38f, .22f, .28f), SevenPurple);
+        float px = e.x + e.face * .55f, py = e.y + .95f;
+        visual.position = new Vector3(px, py, -1.85f);
+        visual.gameObject.SetActive(true);
+        sevenShots.Add(new SevenShot { x = px, y = py, vx = e.face * SevenShotSpeed, remaining = 2.4f, visual = visual });
+        Debug.Log("SEVEN_RANGED_SHOT");
+    }
+
+    void TickSevenShots(float dt)
+    {
+        for (int i = sevenShots.Count - 1; i >= 0; i--)
+        {
+            var shot = sevenShots[i];
+            float next = shot.x + shot.vx * dt;
+            var sweep = new Rect(Mathf.Min(shot.x, next) - SevenShotRadius, shot.y - SevenShotRadius,
+                Mathf.Abs(next - shot.x) + SevenShotRadius * 2, SevenShotRadius * 2);
+            bool blocked = false;
+            foreach (var cover in SevenCurrent.cover)
+            {
+                if (!cover.Overlaps(sweep)) continue;
+                blocked = true;
+                Debug.Log("SEVEN_COVER_BLOCK");
+                break;
+            }
+            bool hit = !blocked && PlayerBody().Overlaps(sweep);
+            if (hit && inv <= 0 && !DodgeInvulnerable())
+            {
+                ApplyPlayerDamage(tuning.enemyDamage);
+                SevenMessage("被彈體命中。遠程彈體不能彈反。", SevenNotice.Warning);
+                Debug.Log("SEVEN_PROJECTILE_HIT");
+            }
+            else if (hit && DodgeInvulnerable())
+            {
+                SevenMessage("閃避成功 · 免傷", SevenNotice.Evade);
+                Debug.Log("SEVEN_PROJECTILE_DODGED");
+            }
+
+            if (blocked || hit || (shot.remaining -= dt) <= 0)
+            {
+                RecycleSevenShot(shot);
+                sevenShots.RemoveAt(i);
+            }
+            else
+            {
+                shot.x = next;
+                shot.visual.position = new Vector3(next, shot.y, -1.85f);
+            }
+        }
+    }
+
+    void RecycleSevenShot(SevenShot shot)
+    {
+        shot.visual.gameObject.SetActive(false);
+        sevenShotPool.Push(shot.visual);
+    }
+
+    void ClearSevenShots()
+    {
+        foreach (var shot in sevenShots) RecycleSevenShot(shot);
+        sevenShots.Clear();
+    }
+}

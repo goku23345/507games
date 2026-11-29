@@ -3,11 +3,22 @@ using System.Collections;
 public partial class KnightLevel {
  WhiteboxLift lift;float liftTime;bool liftCrossed;
  void PrepareLift(){foreach(var m in lowerModules){var l=m.GetComponent<WhiteboxLift>();if(l!=null){lift=l;break;}}}
- float LiftHeight(float time){float travel=(lift.top-lift.bottom)/lift.speed;float cycle=2*(travel+lift.stopSeconds);float t=Mathf.Repeat(time,cycle);if(t<lift.stopSeconds)return lift.bottom;t-=lift.stopSeconds;if(t<travel)return lift.bottom+t*lift.speed;t-=travel;if(t<lift.stopSeconds)return lift.top;t-=lift.stopSeconds;return lift.top-t*lift.speed;}
+ float LiftHeight(float time) => LiftHeightAt(lift.bottom, lift.top, lift.speed, lift.stopSeconds, time);
+ static float LiftHeightAt(float bottom, float top, float speed, float stop, float time)
+ {
+  float travel = (top - bottom) / speed;
+  float t = Mathf.Repeat(time, 2 * (travel + stop));
+  if (t < stop) return bottom;
+  t -= stop;
+  if (t < travel) return bottom + t * speed;
+  t -= travel;
+  return t < stop ? top : top - (t - stop) * speed;
+ }
  void TickLift(float dt){
   if(lift==null)return;float old=lift.transform.position.y;liftTime+=dt;float next=LiftHeight(liftTime);
-  if(inLower&&grounded&&Mathf.Abs(y-old)<.001f&&Mathf.Abs(x-lift.transform.position.x)<1.65f)y+=next-old;
-  var pos=lift.transform.position;pos.y=next;lift.transform.position=pos;RefreshLowerSurfaces();
+  float riderReach = sevenActive ? Mathf.Abs(lift.transform.lossyScale.x) * .5f + .15f : 1.65f;
+  if(inLower&&grounded&&Mathf.Abs(y-old)<.001f&&Mathf.Abs(x-lift.transform.position.x)<riderReach)y+=next-old;
+  var pos=lift.transform.position;pos.y=next;lift.transform.position=pos;if(!sevenActive)RefreshLowerSurfaces();
  }
  void LiftWall(){
   if(!inLower||lift==null)return;

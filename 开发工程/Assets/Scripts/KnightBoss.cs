@@ -11,9 +11,14 @@ public partial class KnightLevel {
   return new Rect(b.targetX-1.4f,b.targetY,2.8f,2.1f);
  }
  void BossDamage(Foe b,Rect danger){
-  if(b.ramHit||inv>0||DodgeInvulnerable()||!danger.Overlaps(PlayerBody()))return;
-  b.ramHit=true;int amount=b.bossMove==0?tuning.bossChargeDamage:b.bossMove==1?tuning.bossWaveDamage:tuning.bossSlamDamage;
-  hp=Mathf.Max(0,hp-amount);inv=tuning.hitInvulnerability;message="Boss 命中 -"+amount+"，留意橙色预兆。";
+  if(b.ramHit||inv>0||!danger.Overlaps(PlayerBody())||EvadeContact())return;
+  b.ramHit=true;
+  if(sevenActive&&b.bossMove==0&&b.t<=.2f&&TrySevenParry(b)){
+   b.t=BossActive(b);return;
+  }
+  int amount=b.bossMove==0?tuning.bossChargeDamage:b.bossMove==1?tuning.bossWaveDamage:tuning.bossSlamDamage;
+  ApplyPlayerDamage(amount);message="Boss 命中 -"+amount+"，留意橙色预兆。";
+  if(sevenActive)SevenMessage("Boss 命中 -" + amount + " · 留意橙色預兆", SevenNotice.Warning);
   Debug.Log("BOSS_HIT move="+b.bossMove+" damage="+amount);
  }
  void TickBoss(Foe b,float dt){

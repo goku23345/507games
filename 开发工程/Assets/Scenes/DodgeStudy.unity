@@ -282,6 +282,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4a555b5642f1674b9712bdd02ff6ebe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KnightLevel
+  sevenStageDemo: 1
   platforms:
   - left: -3
     right: 12

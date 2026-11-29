@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine.SceneManagement;
 public partial class KnightLevel : MonoBehaviour {
+ [SerializeField] bool sevenStageDemo = true;
  [System.Serializable] public struct Platform {public float left,right,top;public Platform(float l,float r,float y){left=l;right=r;top=y;}}
  public Platform[] platforms={
  new Platform(-3,12,0),new Platform(14,25,0),new Platform(29,43,0),new Platform(47,78,0),new Platform(81,94,0),new Platform(98,110,0),new Platform(114,130,0),
@@ -17,8 +18,6 @@ public partial class KnightLevel : MonoBehaviour {
  new CoinSpot(2,.85f),new CoinSpot(4,.85f),new CoinSpot(10.2f,.85f),new CoinSpot(15.8f,.85f),new CoinSpot(17.8f,.85f),new CoinSpot(22.5f,.85f),
  new CoinSpot(6.6f,2.3f,true),new CoinSpot(7.5f,2.3f,true),new CoinSpot(10.3f,3.75f,true),new CoinSpot(11.4f,3.75f,true),
  new CoinSpot(15.1f,3.75f,true),new CoinSpot(16.3f,3.75f,true),new CoinSpot(19.2f,2.3f,true),new CoinSpot(20.3f,2.3f,true),new CoinSpot(80.5f,-14.35f,true),new CoinSpot(90.5f,-13.15f,true),new CoinSpot(104,-15.75f,true)};
- class WorldCoin {public int id;public CoinSpot spot;public bool taken;public Transform shape;}
- readonly List<WorldCoin> coins=new List<WorldCoin>();int coinsTaken;float coinFeedback;Vector3 coinFeedbackPosition;
  class Foe {public float x,home,y,left,right,t;public int hp=60,maxHP=60,face=-1,state;public Transform root,warning;public Animator anim;public bool ramHit,exitGuard;public int bossMove,bossCycle;public float targetX,targetY;}
  List<Foe> foes=new List<Foe>(); List<Transform> gates=new List<Transform>(),beacons=new List<Transform>();
  public float speed=5.2f,jumpSpeed=11.5f,gravity=24;
@@ -49,8 +48,12 @@ public partial class KnightLevel : MonoBehaviour {
  Transform Box(string name,Vector3 pos,Vector3 size,Color c){var o=GameObject.CreatePrimitive(PrimitiveType.Cube);o.name=name;Destroy(o.GetComponent<Collider>());o.transform.position=pos;o.transform.localScale=size;o.GetComponent<Renderer>().sharedMaterial=Mat(c);return o.transform;}
  void Start(){
   tuning=Resources.Load<CombatTuning>("CombatTuning");if(tuning==null)tuning=ScriptableObject.CreateInstance<CombatTuning>();speed=tuning.walkSpeed;jumpSpeed=tuning.jumpVelocity;gravity=tuning.gravity;
+  var args=System.Environment.GetCommandLineArgs();
+  if(sevenStageDemo&&!System.Array.Exists(args,a=>a=="-legacy-whitebox"||a=="-camera-probe"||a=="-boss-preview"||a=="-verify-level"||a=="-verify-lift"||a=="-verify-boss"||a=="-verify-spikes")){
+   StartSeven();return;
+  }
   cameraProbe=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-camera-probe")>=0; Application.targetFrameRate=60;Time.timeScale=1;verify=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verify-level")>=0;
-  font=Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei","PingFang SC","Heiti SC","Arial Unicode MS","Arial"},18);cam=Camera.main;cam.orthographicSize=5.625f;cam.backgroundColor=new Color(.07f,.1f,.14f);
+  font=CreateWhiteboxFont();cam=Camera.main;cam.orthographicSize=5.625f;cam.backgroundColor=new Color(.07f,.1f,.14f);
   RenderSettings.ambientLight=new Color(.7f,.76f,.82f);
   var light=new GameObject("Key light").AddComponent<Light>();light.type=LightType.Directional;light.transform.rotation=Quaternion.Euler(35,-25,0);
   // Chunk data above is the editable map. Thin platforms are one-way from below.
@@ -68,12 +71,7 @@ public partial class KnightLevel : MonoBehaviour {
   for(int i=0;i<4;i++)doorPlanks.Add(Box("Ram door / breakable plank "+i,new Vector3(RamDoorX,.55f+i*1.1f,-1.55f),new Vector3(.62f,1.03f,.28f),new Color(.64f,.34f,.15f)));
   baitMark=Box("Bait position / stand before door",new Vector3(22.9f,.035f,-1.6f),new Vector3(1.1f,.05f,.65f),new Color(.95f,.69f,.2f));
   doorSignal=Box("Ram door status",new Vector3(RamDoorX,.04f,-1.6f),new Vector3(1.25f,.06f,.8f),new Color(.9f,.45f,.12f));
-  for(int i=0;i<coinLayout.Length;i++){
-   var o=GameObject.CreatePrimitive(PrimitiveType.Cylinder);o.name="Coin "+i+(coinLayout[i].bonus?" / upper reward":" / main route");
-   Destroy(o.GetComponent<Collider>());o.transform.localScale=new Vector3(.36f,.055f,.36f);o.transform.rotation=Quaternion.Euler(90,0,0);
-   var gold=Mat(new Color(1,.72f,.08f));gold.EnableKeyword("_EMISSION");gold.SetColor("_EmissionColor",new Color(.5f,.27f,.015f));o.GetComponent<Renderer>().sharedMaterial=gold;
-   coins.Add(new WorldCoin{id=i,spot=coinLayout[i],shape=o.transform});
-  }
+  foreach(var spot in coinLayout)AddWorldCoin(spot);
   Box("Exit frame",new Vector3(128,1.6f,.6f),new Vector3(.3f,3.2f,.5f),new Color(.35f,.9f,.62f));
   Box("Exit top",new Vector3(127.3f,3.2f,.6f),new Vector3(1.7f,.2f,.5f),new Color(.35f,.9f,.62f));
   finalGate=Box("Final locked door / return-to-relay",new Vector3(FinalGateX,1.6f,-1.85f),new Vector3(1.0f,3.2f,.4f),new Color(.8f,.24f,.17f));
@@ -141,7 +139,7 @@ public partial class KnightLevel : MonoBehaviour {
   message="携带旧日记录匣返回上层，终点门仍开启，继续向右。";Debug.Log("STORY_RETURN_SURFACE");
  }
  void Play(string state){if(animState==state)return;animState=state;heroAnim.Play(state,0,0);}
- void ResetAll(){spikeTime=0;spikeHitCycle=-1;liftTime=0;liftCrossed=false;if(lift!=null){var lp=lift.transform.position;lp.y=lift.bottom;lift.transform.position=lp;}bossEngaged=false;x=0;y=0;vy=0;hp=tuning.playerHP;roll=atk=-1;inv=0;checkpoint=0;furthestCheckpoint=0;kills=0;falls=0;won=false;paused=false;face=1;grounded=true;coyote=buffer=0;started=true;Time.timeScale=1;slow=false;doorOpen=false;doorEffect=0;ramMisses=ramImpacts=0;relayStage=corePickups=relayDeliveries=0;inLower=shaftCommitted=lowerCheckpointLit=lowerCleared=false;storyItemOwned=false;storyPickups=0;lowerRespawnX=lowerEntryX;if(lowerPrepared)RefreshLowerSurfaces();lowerEntries=lowerDeaths=0;transitionFade=0;foreach(var e in lowerFoes){e.hp=e.maxHP;e.x=e.home;if(e.exitGuard){e.y=-18;e.bossCycle=0;}e.state=0;e.t=0;e.anim.Play("Idle",0,0);}hiddenRouteVisited=false;relayFeedback=0;coinsTaken=0;coinFeedback=0;foreach(var coin in coins){coin.taken=false;coin.shape.gameObject.SetActive(true);}SyncPresentation();
+ void ResetAll(){spikeTime=0;spikeHitCycle=-1;liftTime=0;liftCrossed=false;if(lift!=null){var lp=lift.transform.position;lp.y=lift.bottom;lift.transform.position=lp;}bossEngaged=false;x=0;y=0;vy=0;hp=tuning.playerHP;roll=atk=-1;inv=0;checkpoint=0;furthestCheckpoint=0;kills=0;falls=0;won=false;paused=false;face=1;grounded=true;coyote=buffer=0;started=true;Time.timeScale=1;slow=false;doorOpen=false;doorEffect=0;ramMisses=ramImpacts=0;relayStage=corePickups=relayDeliveries=0;inLower=shaftCommitted=lowerCheckpointLit=lowerCleared=false;storyItemOwned=false;storyPickups=0;lowerRespawnX=lowerEntryX;if(lowerPrepared)RefreshLowerSurfaces();lowerEntries=lowerDeaths=0;transitionFade=0;foreach(var e in lowerFoes){e.hp=e.maxHP;e.x=e.home;if(e.exitGuard){e.y=-18;e.bossCycle=0;}e.state=0;e.t=0;e.anim.Play("Idle",0,0);}hiddenRouteVisited=false;relayFeedback=0;coinsTaken=0;coinFeedback=0;ClearCoinBursts();foreach(var coin in coins){coin.taken=false;coin.shape.gameObject.SetActive(true);}SyncPresentation();
   foreach(var e in foes){e.x=e.home;e.y=0;e.hp=e.maxHP;e.state=0;e.t=0;e.anim.Play("Idle",0,0);}message="第一道木门：到金色站位，引守卫朝门蓄力，再跳开或 J 翻滚。"; }
  void Respawn(){
   if(inLower){bossEngaged=false;falls++;lowerDeaths++;shaftCommitted=false;x=lowerRespawnX;y=-18;vy=0;hp=tuning.playerHP;roll=atk=-1;inv=1.2f;grounded=true;coyote=buffer=0;SyncPresentation();
@@ -151,20 +149,42 @@ public partial class KnightLevel : MonoBehaviour {
   shaftCommitted=false;falls++;x=checkpointX[checkpoint];y=0;vy=0;hp=tuning.playerHP;roll=atk=-1;inv=1.2f;grounded=true;coyote=buffer=0;SyncPresentation();
   foreach(var e in foes)if(e.hp>0||(!doorOpen&&e==foes[0])){e.x=e.home;if(e.exitGuard){e.y=-18;e.bossCycle=0;}e.hp=e.maxHP;e.state=0;e.t=0;e.anim.Play("Idle",0,0);}
   message="回到检查点 "+checkpoint+"，生命已恢复。";Debug.Log("RESPAWN checkpoint="+checkpoint+" x="+x); }
- Rect PlayerBody(){return new Rect(x-tuning.playerHalfWidth,y+tuning.playerBodyBottom,tuning.playerHalfWidth*2,tuning.playerBodyHeight);}
+ Rect PlayerBody(){return new Rect(x-tuning.playerHalfWidth,y+tuning.playerBodyBottom,tuning.playerHalfWidth*2,sevenActive&&sevenLow ? SevenLowHeight : tuning.playerBodyHeight);}
  Rect EnemyBody(Foe e){return new Rect(e.x-tuning.enemyHalfWidth,e.y+tuning.enemyBodyBottom,tuning.enemyHalfWidth*2,tuning.enemyBodyHeight);}
- Rect PlayerAttack(){return new Rect(face>0?x+tuning.attackNear:x-tuning.attackReach,y+tuning.attackBottom,tuning.attackReach-tuning.attackNear,tuning.attackHeight);}
+    Rect PlayerAttack()
+    {
+        float postureScale = sevenActive && sevenLow ? SevenLowHeight / tuning.playerBodyHeight : 1f;
+        float left = face > 0 ? x + tuning.attackNear : x - tuning.attackReach;
+        return new Rect(left, y + tuning.attackBottom * postureScale,
+            tuning.attackReach - tuning.attackNear, tuning.attackHeight * postureScale);
+    }
  Rect EnemyAttack(Foe e){return new Rect(e.face>0?e.x+tuning.enemyAttackNear:e.x-tuning.enemyAttackReach,e.y+tuning.enemyAttackBottom,tuning.enemyAttackReach-tuning.enemyAttackNear,tuning.enemyAttackHeight);}
  bool PlayerOverlaps(Foe e){return (e.x-x)*face>=0&&PlayerAttack().Overlaps(EnemyBody(e));}
  bool EnemyOverlaps(Foe e){return (x-e.x)*e.face>=0&&EnemyAttack(e).Overlaps(PlayerBody());}
  bool DodgeInvulnerable(){return roll>=tuning.dodgeInvStart&&roll<=tuning.dodgeInvEnd;}
+    bool EvadeContact()
+    {
+        if (!DodgeInvulnerable()) return false;
+        if (sevenActive) SevenMessage("閃避成功 · 免傷", SevenNotice.Evade);
+        return true;
+    }
+
+    void ApplyPlayerDamage(int amount)
+    {
+        int before = hp;
+        hp = Mathf.Max(0, hp - amount);
+        inv = tuning.hitInvulnerability;
+        if (sevenActive && hp < before) BeginSevenHurt();
+    }
+
  void Damage(Foe e,bool ram=false){
-  if(inv>0||DodgeInvulnerable())return;
+  if(inv>0)return;
   if(ram){if(!new Rect(x-tuning.playerHalfWidth,y+tuning.playerBodyBottom,tuning.playerHalfWidth*2,tuning.playerBodyHeight).Overlaps(new Rect(x-1,e.y+.1f,2,1.8f)))return;}
   else if(!EnemyOverlaps(e))return;
+  if(EvadeContact())return;
   int amount=ram?tuning.ramDamage:e.exitGuard?tuning.bossDamage:tuning.enemyDamage;
-  hp=Mathf.Max(0,hp-amount);inv=tuning.hitInvulnerability;message="受伤 -"+amount+"，生命 "+hp+"/"+tuning.playerHP;Debug.Log("HERO_HIT damage="+amount+" hp="+hp);
-  if(hp<=0){Play("Death");message="倒下了。Enter 检查点复活，R 全关重开。";}
+  ApplyPlayerDamage(amount);message="受伤 -"+amount+"，生命 "+hp+"/"+tuning.playerHP;Debug.Log("HERO_HIT damage="+amount+" hp="+hp);
+  if(hp<=0&&!sevenActive){Play("Death");message="倒下了。Enter 检查点复活，R 全关重开。";}
  }
  void AttackHit(){
   if(atk<tuning.attackWindup||atk>tuning.attackActiveEnd)return;
@@ -181,7 +201,7 @@ public partial class KnightLevel : MonoBehaviour {
  }
  void Tick(float dt,float move,bool jump,bool held,bool dodge,bool attack,bool interact=false){
   clock+=dt;transitionFade=Mathf.Max(0,transitionFade-dt);if(!paused)relayFeedback=Mathf.Max(0,relayFeedback-dt);inv=Mathf.Max(0,inv-dt);if(!paused)coinFeedback=Mathf.Max(0,coinFeedback-dt);if(doorOpen&&!paused)doorEffect=Mathf.Min(1,doorEffect+dt);
-  if(!started||won||hp<=0||paused)return;previousX=x;previousY=y;TickLift(dt);
+  if(!started||won||hp<=0||paused)return;previousX=x;previousY=y;TickLift(dt);TickCoinBursts(dt);
   if(jump)buffer=.14f;else buffer=Mathf.Max(0,buffer-dt);
   coyote=grounded?.12f:Mathf.Max(0,coyote-dt);
   if(Mathf.Abs(move)>.05f&&roll<0){face=move>0?1:-1;}
@@ -236,15 +256,6 @@ public partial class KnightLevel : MonoBehaviour {
 
   }
   if(!inLower&&x>=128&&kills==6&&relayStage==2){won=true;message="抵达出口！全关卡完成。R 从头再挑战。";Debug.Log("LEVEL_COMPLETE checkpoints="+checkpoint+" kills="+kills);}
- }
- void CollectCoins(){
-  if(hp<=0)return;
-  foreach(var coin in coins){
-   if(coin.taken||Mathf.Abs(x-coin.spot.x)>.55f||coin.spot.y<y+.15f||coin.spot.y>y+1.65f)continue;
-   coin.taken=true;coin.shape.gameObject.SetActive(false);coinsTaken++;coinFeedback=.7f;
-   coinFeedbackPosition=new Vector3(coin.spot.x,coin.spot.y,-2.1f);
-   Debug.Log("COIN_COLLECTED id="+coin.id+" bonus="+coin.spot.bonus+" total="+coinsTaken);
-  }
  }
  int BonusCoinsTotal(){int n=0;foreach(var coin in coins)if(coin.spot.bonus)n++;return n;}
  int LowerCoinsCollected(){int n=0;foreach(var coin in coins)if(coin.taken&&coin.spot.y<0)n++;return n;}
@@ -336,7 +347,7 @@ public partial class KnightLevel : MonoBehaviour {
    guard.warning.GetComponent<Renderer>().sharedMaterial.color=guard.state==2?new Color(1,.15f,.08f):guard.t>=.7f?Color.Lerp(new Color(1,.12f,.03f),new Color(1,.65f,.12f),.5f+.5f*Mathf.Sin(guard.t*45)):new Color(.95f,.62f,.1f);
   }
   for(int i=0;i<beacons.Count;i++)beacons[i].GetComponent<Renderer>().sharedMaterial.color=i==checkpoint?new Color(.4f,.95f,.72f):i<=furthestCheckpoint?new Color(.22f,.6f,.48f):new Color(.2f,.42f,.47f);
-  foreach(var coin in coins){coin.shape.gameObject.SetActive(!coin.taken);if(!coin.taken){coin.shape.position=new Vector3(coin.spot.x,coin.spot.y+.045f*Mathf.Sin(clock*3+coin.id),-2.1f);coin.shape.rotation=Quaternion.Euler(90,0,clock*35+coin.id*17);}}
+  PresentCoins();
   hero.transform.localScale=Vector3.one*1.5f;hero.flipX=face<0;hero.color=inv>0&&Mathf.Sin(clock*35)>0?new Color(1,.5f,.5f,.65f):Color.white;
   string state=hp<=0?"Death":inv>.35f&&roll<0?"Hurt":roll>=0?"Roll":atk>=0?"Attack"+combo:!grounded?(vy>0?"Jump":"Fall"):Mathf.Abs(inputMove)>.1f?"Run":"Idle";Play(state);
   keyWorld.gameObject.SetActive(relayStage==0);keyCarried.gameObject.SetActive(relayStage==1);
@@ -362,8 +373,9 @@ public partial class KnightLevel : MonoBehaviour {
   hero.transform.position=new Vector3(rx,ry-.06f,-1.7f);
   cam.orthographicSize=inLower&&bossEngaged?8.5f:inLower?6.75f:5.625f;cam.transform.position=new Vector3(inLower&&bossEngaged?Mathf.Clamp(rx+1,132.5f,143.5f):Mathf.Clamp(rx+1,inLower?77:7,inLower?128:121),inLower?-13.1f:3.2f,-10);cam.backgroundColor=inLower?new Color(.055f,.055f,.1f):new Color(.07f,.1f,.14f);
  }
- void LateUpdate(){Present();}
+ void LateUpdate(){if(sevenActive)PresentSeven();else Present();}
  void Update(){
+  if(sevenActive){UpdateSeven();return;}
   if(verify)return;
   if(Input.GetKeyDown(KeyCode.F1))showHitboxes=!showHitboxes;
   if(Input.GetKeyDown(KeyCode.R))ResetAll();
@@ -377,9 +389,17 @@ public partial class KnightLevel : MonoBehaviour {
   interactPressed|=Input.GetKeyDown(KeyCode.E);
   accumulator+=Mathf.Min(Time.deltaTime,.1f);while(accumulator>=.02f){Tick(.02f,inputMove,jumpPressed,jumpHeld,rollPressed,attackPressed,interactPressed);jumpPressed=rollPressed=attackPressed=interactPressed=false;accumulator-=.02f;}Visual(Time.deltaTime);
  }
+    static Font CreateWhiteboxFont()
+    {
+        string[] fontNames = Application.platform == RuntimePlatform.OSXEditor || Application.platform == RuntimePlatform.OSXPlayer
+            ? new[] { "Arial Unicode MS", "Heiti TC", "Hiragino Sans GB", "Arial" }
+            : new[] { "Microsoft JhengHei", "Microsoft YaHei", "Arial Unicode MS", "Arial" };
+        return Font.CreateDynamicFontFromOSFont(fontNames, 20);
+    }
  void Text(float xx,float yy,float w,float h,string s,int size=18,Color? color=null){var st=new GUIStyle(GUI.skin.label){font=font,fontSize=size,wordWrap=true};st.normal.textColor=color??Color.white;GUI.Label(new Rect(xx,yy,w,h),s,st);}
  void OnGUI(){
   GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,new Vector3(Screen.width/1280f,Screen.height/720f,1));
+  if(sevenActive){DrawSeven();return;}
   Text(24,14,1100,40,inLower?"下层关卡 / 分岔暗渠 · 多层Boss场 · 剧情道具":"骑士试炼 / 高低路线 · 六段遭遇 · 抵达出口",27);
   Text(24,57,1240,30,"A/D 移动   SPACE/W 跳跃（松开短跳）   J/Shift 翻滚   K/左键 攻击   Enter 复活   R 重开   Esc 暂停",17);
   Text(24,94,1000,30,"生命 "+hp+"/"+tuning.playerHP+(inLower?"    下层检查点 "+(lowerCheckpointLit?"已启用":"入口")+"    守卫 "+(lowerCleared?"已击败":"待击败")+"    路程 "+Mathf.Max(0,Mathf.RoundToInt(x-72))+"/84m":"    已启用点 "+furthestCheckpoint+"/6    击败 "+kills+"/6    路程 "+Mathf.RoundToInt(x)+"/128m"),20,new Color(.65f,.9f,.85f));
