@@ -18,7 +18,7 @@ public partial class KnightLevel
     }
 
     [Serializable] sealed class PixelFxAtlas { public PixelFxFrame[] frames; public PixelFxMetadata meta; }
-    [Serializable] sealed class PixelFxFrame { public PixelFxRect frame; public int duration; }
+    [Serializable] sealed class PixelFxFrame { public PixelFxRect frame; public float duration; }
     [Serializable] sealed class PixelFxRect { public int x, y, w, h; }
     [Serializable] sealed class PixelFxMetadata { public PixelFxPivot pixelfx; public PixelFxRect size; }
     [Serializable] sealed class PixelFxPivot { public int[] pivot; }
@@ -122,7 +122,6 @@ public partial class KnightLevel
         // Reserve the original save bit so later coins keep their identities.
         int bit = 1 << sevenBaseCoinCount++;
         sevenOmittedCoinMask |= bit;
-        sevenMapCoinTotal--;
         if ((sevenCoinMask & bit) != 0) coinsTaken--;
     }
 
@@ -166,6 +165,16 @@ public partial class KnightLevel
             durations[i] = frames[i].duration * .001f;
         }
         return true;
+    }
+
+    static Sprite PixelFxFrameAt(Sprite[] sprites, float[] durations, float time)
+    {
+        for (int i = 0; i < sprites.Length; i++)
+        {
+            if (time < durations[i]) return sprites[i];
+            time -= durations[i];
+        }
+        return null;
     }
 
     void PlayCoinBurst(WorldCoin coin)

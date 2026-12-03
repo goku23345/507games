@@ -5,15 +5,56 @@ using UnityEngine;
 public partial class KnightLevel
 {
     const float SevenGlitchSwap = .16f, SevenGlitchDuration = .34f;
+    const float SevenNewGameBlackIn = 1.05f, SevenNewGameTextIn = .50f;
+    const float SevenNewGameTextHold = .95f, SevenNewGameTextOut = .55f, SevenNewGameBlackOut = 1.10f;
+    const float SevenNewGameTextFade = SevenNewGameBlackIn + SevenNewGameTextIn + SevenNewGameTextHold;
+    const float SevenNewGameReveal = SevenNewGameTextFade + SevenNewGameTextOut;
+    const float SevenNewGameTransitionDuration = SevenNewGameReveal + SevenNewGameBlackOut;
     static readonly int SevenGlitchId = Shader.PropertyToID("_Glitch");
     RenderTexture sevenGlitchFrame;
     Material sevenGlitchMaterial;
     bool sevenGlitchMaterialLoaded, sevenGlitchCaptured;
     float sevenGlitchAge = -1;
+    float sevenNewGameTransitionAge = -1;
     Action sevenGlitchSwitch;
 
     bool SevenScreenGlitchActive => sevenGlitchAge >= 0;
-    bool SevenGlitchesIntoPlay => !sevenTesting && !SevenScreenGlitchActive && SevenUsesOpeningBackdrop(sevenScreen);
+    bool SevenNewGameTransitionActive => sevenNewGameTransitionAge >= 0;
+    bool SevenGlitchesIntoPlay => !sevenTesting && !SevenScreenGlitchActive &&
+        (SevenUsesOpeningBackdrop(sevenScreen) || sevenScreen is SevenScreen.Load or SevenScreen.Confirm);
+
+    bool StepSevenNewGameTransition(float dt)
+    {
+        if (!SevenNewGameTransitionActive) return false;
+        float previous = sevenNewGameTransitionAge;
+        sevenNewGameTransitionAge += dt;
+        if (previous < SevenNewGameReveal && sevenNewGameTransitionAge >= SevenNewGameReveal)
+            BeginSeven(false);
+        if (sevenNewGameTransitionAge >= SevenNewGameTransitionDuration)
+        {
+            sevenNewGameTransitionAge = -1;
+            ClearSevenInput();
+        }
+        return true;
+    }
+
+    static (float black, float text) SevenNewGameTransitionOpacity(float age)
+    {
+        float black = SevenTitleProgress(age, 0, SevenNewGameBlackIn) *
+            (1 - SevenTitleProgress(age, SevenNewGameReveal, SevenNewGameTransitionDuration));
+        float text = SevenTitleProgress(age, SevenNewGameBlackIn, SevenNewGameBlackIn + SevenNewGameTextIn) *
+            (1 - SevenTitleProgress(age, SevenNewGameTextFade, SevenNewGameReveal));
+        return (black, text);
+    }
+
+    void DrawSevenNewGameTransition()
+    {
+        var (black, text) = SevenNewGameTransitionOpacity(sevenNewGameTransitionAge);
+        SevenShade(black);
+        if (text <= 0) return;
+        using var display = new NeonLayoutScope(this, null, SevenFrontEndFit());
+        DrawSevenMainLabel(SevenTitleCanvas, "假裝這裡有開場動畫...", 32, text, TextAnchor.MiddleCenter);
+    }
 
     void BeginSevenScreenGlitch(Action change)
     {

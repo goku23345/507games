@@ -289,8 +289,9 @@ public partial class KnightLevel
             return;
         }
 
-        // The preview can replay the entrance while the flower's clock keeps running.
-        float strength = layer.glitch.Strength(Time.realtimeSinceStartupAsDouble + phase, sevenFlowerRandom);
+        float strength = mainMenu
+            ? SevenMainFlowerBurst(SevenMainMusicAccentAge(SevenMainFlowerBeats))
+            : layer.glitch.Strength(Time.realtimeSinceStartupAsDouble + phase, sevenFlowerRandom);
         DrawSevenTitleMotion(box, layer.image, new Vector4(2, time + phase, strength * idle, 0), clipToCanvas: mainMenu);
     }
 
@@ -354,11 +355,16 @@ public partial class KnightLevel
 
     void OnDestroy()
     {
+        if (sevenHeroHitFlashMaterial != null) Destroy(sevenHeroHitFlashMaterial);
         if (sevenTitleMotion != null) Destroy(sevenTitleMotion);
         if (sevenMainParticleAtlas != null) Destroy(sevenMainParticleAtlas);
         if (sevenGlitchFrame != null) Destroy(sevenGlitchFrame);
         if (sevenGlitchMaterial != null) Destroy(sevenGlitchMaterial);
         if (sevenSlashPixelSprite != null) Destroy(sevenSlashPixelSprite);
+        ReleaseSevenParrySprites();
+        ReleaseSevenHealSprites();
+        ReleaseSevenEnemyHitSprites();
+        ReleaseSevenDodgeLaunchSprites();
     }
 
 #if UNITY_EDITOR

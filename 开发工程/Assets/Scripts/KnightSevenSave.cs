@@ -13,7 +13,9 @@ public partial class KnightLevel
     {
         public int version = 2, health, gel, evidence, lessons, coinMask, mapStage;
         public SevenCheckpoint checkpoint;
+        public SevenDifficulty difficulty;
         public bool key, door, keyReturn;
+        public int clearedRooms, whiteboxSeen;
         public string[] mapPickups;
         public string mapPoint;
         public long savedAt;
@@ -45,6 +47,7 @@ public partial class KnightLevel
                 if (old == 1 || old == 2)
                 {
                     var legacy = MakeSevenSnapshot(old == 1 ? SevenCheckpoint.BossDoor : SevenCheckpoint.Complete, 1, true);
+                    legacy.difficulty = SevenDifficulty.Hard;
                     legacy.evidence = old == 2 ? SevenArchive | SevenFootage | SevenSample : SevenArchive;
                     legacy.savedAt = 1;
                     return legacy;
@@ -59,6 +62,7 @@ public partial class KnightLevel
     }
 
     bool ValidSevenSnapshot(SevenSnapshot snapshot) => snapshot != null && snapshot.version == 2 &&
+        (snapshot.difficulty is SevenDifficulty.Hard or SevenDifficulty.Easy or SevenDifficulty.Nightmare) &&
         snapshot.checkpoint >= SevenCheckpoint.Entrance && snapshot.checkpoint <= SevenCheckpoint.Complete &&
         snapshot.health > 0 && snapshot.health <= tuning.playerHP && snapshot.gel >= 0 && snapshot.gel <= SevenMaximumGel &&
         snapshot.coinMask >= 0 && snapshot.coinMask < (1 << SevenCoinTotal) &&
@@ -88,9 +92,10 @@ public partial class KnightLevel
     SevenSnapshot MakeSevenSnapshot(SevenCheckpoint checkpoint, int gel, bool unlock = false) =>
         new SevenSnapshot
         {
-            checkpoint = checkpoint, gel = gel, health = tuning.playerHP,
+            checkpoint = checkpoint, difficulty = sevenDifficulty, gel = gel, health = tuning.playerHP,
             key = unlock || sevenHasKey, door = unlock || sevenDoorOpen,
-            keyReturn = sevenBacktracking && checkpoint < SevenCheckpoint.Underground,
+            keyReturn = sevenHasKey && !sevenDoorOpen && checkpoint < SevenCheckpoint.Underground,
+            clearedRooms = sevenClearedRooms, whiteboxSeen = sevenWhiteboxSeen,
             evidence = sevenEvidence, lessons = sevenLessons, coinMask = sevenCoinMask,
             mapPickups = new System.Collections.Generic.List<string>(sevenMapPickups).ToArray(),
             savedAt = DateTime.UtcNow.Ticks
@@ -144,7 +149,7 @@ public partial class KnightLevel
             atk >= 0 || roll >= 0 || sevenParry >= 0 || sevenShots.Count > 0 || hp <= 0) return false;
         switch (sevenStage)
         {
-            case 1: return x < 4.65f || x > 12.4f;
+            case 1: return !SevenOutskirtsControlLocked && !SevenUnderTunnel(SevenCurrent);
             case 2: return x < 5f || x > 29.3f;
             case 3:
             case 4: return SevenClear();
@@ -171,11 +176,11 @@ public partial class KnightLevel
     {
         if (snapshot.mapStage >= 1 && snapshot.mapStage <= SevenMapCatalog.StageCount && !string.IsNullOrEmpty(snapshot.mapPoint))
             return $"{snapshot.mapStage:00} {SevenMapStageName(snapshot.mapStage)} · 存檔點";
-        if (snapshot.keyReturn) return "05 鑰匙室 · 步行返程";
+        if (snapshot.keyReturn) return "05 值班室 · 步行返程";
         switch (snapshot.checkpoint)
         {
-            case SevenCheckpoint.Entrance: return "01 維修走廊入口";
-            case SevenCheckpoint.TutorialLanding: return "02 垮塌通道入口";
+            case SevenCheckpoint.Entrance: return "01 城郊入口";
+            case SevenCheckpoint.TutorialLanding: return "02 搬運區入口";
             case SevenCheckpoint.Underground: return "06 地下安全區";
             case SevenCheckpoint.BossDoor: return "06 Boss 門前";
             default: return "Demo 已完成";
@@ -190,11 +195,15 @@ public partial class KnightLevel
             return;
         }
         sevenCheckpoint = snapshot;
+        sevenDifficulty = snapshot.difficulty;
         sevenGel = snapshot.gel;
         sevenEvidence = snapshot.evidence;
         sevenLessons = snapshot.lessons;
         RestoreSevenMapPickups(snapshot.mapPickups);
         RestoreSevenCoins(snapshot.coinMask);
+        sevenClearedRooms = snapshot.clearedRooms;
+        if (snapshot.key) sevenClearedRooms |= (1 << 2) | (1 << 3) | (1 << 4);
+        sevenWhiteboxSeen = snapshot.whiteboxSeen;
         sevenHasKey = snapshot.key;
         sevenDoorOpen = snapshot.door;
         sevenComplete = snapshot.checkpoint == SevenCheckpoint.Complete;
@@ -217,6 +226,7 @@ public partial class KnightLevel
         if (point != null) PlaceSevenPlayer(point.position.x, point.position.y);
         else if (resumeKeyReturn) PlaceSevenKeyReturn();
         SetSevenScreen(sevenComplete && showResult ? SevenScreen.Results : SevenScreen.Play);
+        if (!sevenComplete) sevenDirectionCueTime = SevenDirectionCueDuration;
     }
 
     void PlaceSevenKeyReturn()
@@ -232,11 +242,13 @@ public partial class KnightLevel
 
     void UseSevenGel()
     {
+        if (R07ControlLocked) return;
         if (sevenGel <= 0) { SevenMessage("凝膠已用盡。"); return; }
         if (hp >= tuning.playerHP) { SevenMessage("生命已滿。"); return; }
         sevenGel--;
         int heal = Mathf.Min(tuning.playerHP - hp, 35);
         hp += heal;
+        PlaySevenHealEffects();
         sevenDirty = true;
         SevenSound(SevenTone.Heal);
         SevenMessage($"已使用恢復凝膠 · 生命＋{heal}", SevenNotice.Recovery);

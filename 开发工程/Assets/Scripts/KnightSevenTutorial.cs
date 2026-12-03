@@ -7,26 +7,10 @@ public partial class KnightLevel
         switch (sevenStage)
         {
             case 1:
-                if (x < 4.65f) return ("A", "D", false);
-                if (x < 11.95f && grounded && SevenCurrent.tunnels.Count > 0) return ("S", null, false);
-                break;
+                return SevenOutskirtsTutorialPrompt();
             case 2:
-                if (!grounded) break;
-                if (sevenBacktracking)
-                {
-                    if (x > 25.2f && x < 30f && !sevenLow && SevenCurrent.tunnels.Count > 0) return ("S", null, false);
-                    if (x > 13.1f && x < 16.8f) return ("Space", null, false);
-                    break;
-                }
-                if (sevenHasKey) break;
-                if (x >= 4.65f && x < 10.3f) return ("Space", null, false);
-                if (x >= 14.6f && x < 22.4f && roll < 0 && sevenDodgeCooldown <= 0)
-                    return ("Shift", null, false);
-                if (x >= 22.4f && x < 29.05f && !sevenSlide && SevenCurrent.tunnels.Count > 0)
-                    return ("S", "Shift", true);
-                break;
             case 3:
-            case 4:
+                if (SevenWhiteboxInputLocked) break;
                 if (SevenTutorialParryTarget() != null) return ("K", null, false);
                 if (roll >= 0 || sevenParry >= 0) break;
                 if (SevenProjectileApproaching()) return ("Shift", null, false);

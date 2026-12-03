@@ -11,13 +11,14 @@ public partial class KnightLevel
         new[]
         {
             "01／實驗用途\n\n編號 R-07 為回收型改造體，原定用於從受感染的組織抽取源質。紀錄匣保留停止運轉前的離線記錄。",
-            "02／末次檢測\n\n末次檢測未錄得輸出。記錄只標示當次測試結果，無法確認所有源質均已失活。",
-            "03／處置紀錄\n\n處理程序結束後，回收體移交至下層。這是移交前的文件，並無之後的檢測紀錄。"
+            "02／末次檢測\n\n處理時已破壞 R-07 的主供能結構；末次檢測未錄得輸出。這是當時的處理判定，無法確認所有源質已失活。",
+            "03／處置紀錄\n\n回收體依棄置程序移交下層。沿用載體索引 R-07；移交後的檢測結果未收錄在此。"
         },
         new[] { "救援現場記錄\n\n何晉在救援時保存現場影像。戰後的活動跡象與離線紀錄所載的最後一次檢測結果不同。" },
         new[] { "回收組織樣本\n\n何晉保存了這份回收組織。樣本仍可觀察到活性，不能用舊紀錄中的一次無輸出結果推定它已失活。" }
     };
     int sevenSettingsDrop;
+    float sevenSfxPreviewAt;
     Rect sevenSettingsPopup;
     bool sevenDrawSettingsPopup;
 
@@ -30,13 +31,20 @@ public partial class KnightLevel
         _ => NeonMenuBox
     };
 
-    static bool SevenUsesOpeningBackdrop(SevenScreen screen) =>
-        screen is SevenScreen.Main or SevenScreen.Load or SevenScreen.Settings or SevenScreen.Confirm;
+    bool SevenUsesOpeningBackdrop(SevenScreen screen) => screen switch
+    {
+        SevenScreen.Load => sevenSlotsSource != SevenScreen.Pause,
+        SevenScreen.Settings => sevenSettingsSource != SevenScreen.Pause,
+        SevenScreen.Confirm => sevenConfirmSource != SevenScreen.Pause &&
+            (sevenConfirmSource != SevenScreen.Load || sevenSlotsSource != SevenScreen.Pause),
+        _ => screen == SevenScreen.Main
+    };
 
     void DrawSevenMenu(float? previewTime = null)
     {
         SevenScreen drawn = sevenScreen;
         sevenUiNextRow = 0;
+        sevenUiHoverCandidate = -1;
         bool mainMenu = drawn == SevenScreen.Main;
         bool mainModal = drawn == SevenScreen.Confirm && sevenConfirmOverMain;
         if (mainModal)
@@ -78,6 +86,12 @@ public partial class KnightLevel
             sevenUiActiveRows = sevenUiNextRow;
             if (!mainMenu || sevenUiActiveRows > 0)
                 sevenUiFocus = Mathf.Clamp(sevenUiFocus, 0, Mathf.Max(0, sevenUiActiveRows - 1));
+            if (!mainMenu && !neonLayoutPreview && Event.current.type == EventType.Repaint)
+            {
+                int hovered = Application.isFocused && !SevenScreenGlitchActive ? sevenUiHoverCandidate : -1;
+                if (hovered >= 0 && hovered != sevenUiHoveredRow) SevenSound(SevenTone.Select);
+                sevenUiHoveredRow = hovered;
+            }
         }
     }
 
@@ -114,28 +128,28 @@ public partial class KnightLevel
         }
         else DrawSevenMainLabel(logo, "UNDER THE MASK", 32, logoEntrance, TextAnchor.MiddleCenter, display: true);
         DrawSevenMainParticles();
-        if (!interactive)
+        for (int row = 0; row < SevenMainOptionLabels.Length; row++)
         {
-            for (int row = 0; row < SevenMainOptionLabels.Length; row++)
-                DrawSevenMainOption(row, time, interactive: false);
+            if (!DrawSevenMainOption(row, time, interactive)) continue;
+            switch (row)
+            {
+                case 0: SetSevenDifficultyPicker(true); break;
+                case 1: OpenSevenSlots(false); break;
+                case 2: OpenSevenSettings(); break;
+                case 3: ConfirmSeven("離開遊戲？", "已確認寫入的存檔及設定會保留。", "離開", Application.Quit); break;
+            }
             return;
         }
+        if (sevenDifficultyProgress > 0)
+            for (int row = 0; row < SevenDifficultyOptions.Length; row++)
+            {
+                if (!DrawSevenDifficultyOption(row, time, interactive && !SevenScreenGlitchActive)) continue;
+                StartSevenDifficulty(SevenDifficultyOptions[row]);
+                return;
+            }
 
-        if (DrawSevenMainOption(0, time))
-        {
-            if (sevenSlotRows[SevenAutomaticSlot] != null || sevenCorruptRows[SevenAutomaticSlot]) RequestSevenRestart();
-            else BeginSeven(false);
-            return;
-        }
-        if (DrawSevenMainOption(1, time)) { OpenSevenSlots(false); return; }
-        if (DrawSevenMainOption(2, time)) { OpenSevenSettings(); return; }
-        if (DrawSevenMainOption(3, time))
-        {
-            ConfirmSeven("離開遊戲？", "已確認寫入的存檔及設定會保留。", "離開", Application.Quit);
-            return;
-        }
-
-        NeonLabel(new Rect(945, 649, 264, 44), sevenPanelStatus, 16, NeonAmber, TextAnchor.MiddleRight, wrap: true);
+        if (interactive && !sevenChoosingDifficulty)
+            NeonLabel(new Rect(945, 649, 264, 44), sevenPanelStatus, 16, NeonAmber, TextAnchor.MiddleRight, wrap: true);
     }
 
     static Rect SevenMainArtBox(float x, float y, float width, float height)
@@ -146,52 +160,109 @@ public partial class KnightLevel
 
     bool DrawSevenMainOption(int row, float time, bool interactive = true)
     {
-        string label = SevenMainOptionLabels[row];
-        Rect box = SevenMainRowBox(row);
-        using var layout = NeonMoveGroup(SevenMainOptionIds[row], label, box);
         float entrance = SevenMainRowEntrance(row, time);
-        if (entrance <= 0) return false;
-        interactive &= SevenMainOptionsReady;
+        float exit = SevenTitleProgress(sevenDifficultyProgress, row * .02f, .46f + row * .02f);
+        return DrawSevenMainChoice(row, time, entrance * (1 - exit), 60 * (1 - entrance) + 110 * exit,
+            interactive && SevenMainOptionsReady, difficulty: false);
+    }
+
+    bool DrawSevenDifficultyOption(int row, float time, bool interactive)
+    {
+        float opacity = SevenTitleProgress(sevenDifficultyProgress, .49f + row * .07f, .85f + row * .07f);
+        return opacity > 0 && DrawSevenMainChoice(row, time, opacity, 54 * (1 - opacity),
+            interactive && SevenDifficultyOptionsReady, difficulty: true);
+    }
+
+    bool DrawSevenMainChoice(int row, float time, float opacity, float offset, bool interactive, bool difficulty)
+    {
+        string label = SevenMainRowLabel(row, difficulty);
+        Rect box = SevenMainRowBox(row);
+        using var layout = NeonMoveGroup(SevenMainRowId(row, difficulty), label, box);
+        if (opacity <= 0) return false;
         bool held = false;
         int index = interactive ? NeonControl(box, true, out _, out held) : -1;
         bool hover = interactive && !neonLayoutPreview && row == sevenMainHoveredRow;
+        bool nightmare = difficulty && SevenDifficultyOptions[row] == SevenDifficulty.Nightmare &&
+            !neonLayoutPreview && SevenDifficultyOptionsReady && SevenMainRowSelected(row);
         float shift = SevenMainRowShift(row);
         float scale = 1 + sevenMainRowEmphasis[row] * .10f;
         int fontSize = Mathf.RoundToInt(SevenMainOptionFontSize * scale);
 
         if (hover)
         {
-            Rect cursor = SevenMainCursorBox(row, shift, scale);
+            Rect cursor = SevenMainCursorBox(row, label, shift, scale);
             if (sevenMainCursor != null)
                 NeonTexture(cursor, sevenMainCursor, NeonOpacity(Color.white, held ? .7f : .86f));
             else NeonStroke(cursor, NeonCyan);
         }
 
         Rect text = SevenMainLabelBox(row, shift);
-        text.x += 60 * (1 - entrance);
+        text.x += offset;
         if (hover)
         {
-            Color ink = Color.black;
             const float outline = 2;
-            NeonLabel(new Rect(text.position + Vector2.left * outline, text.size), label, fontSize, ink, TextAnchor.MiddleRight);
-            NeonLabel(new Rect(text.position + Vector2.right * outline, text.size), label, fontSize, ink, TextAnchor.MiddleRight);
-            NeonLabel(new Rect(text.position + Vector2.up * outline, text.size), label, fontSize, ink, TextAnchor.MiddleRight);
-            NeonLabel(new Rect(text.position + Vector2.down * outline, text.size), label, fontSize, ink, TextAnchor.MiddleRight);
+            DrawSevenMainLabel(new Rect(text.position + Vector2.left * outline, text.size), label, fontSize, opacity,
+                TextAnchor.MiddleRight, tint: Color.black);
+            DrawSevenMainLabel(new Rect(text.position + Vector2.right * outline, text.size), label, fontSize, opacity,
+                TextAnchor.MiddleRight, tint: Color.black);
+            DrawSevenMainLabel(new Rect(text.position + Vector2.up * outline, text.size), label, fontSize, opacity,
+                TextAnchor.MiddleRight, tint: Color.black);
+            DrawSevenMainLabel(new Rect(text.position + Vector2.down * outline, text.size), label, fontSize, opacity,
+                TextAnchor.MiddleRight, tint: Color.black);
         }
         if (interactive && sevenMainKeyboardFocus && index == sevenUiFocus)
         {
             float width = NeonTextWidth(label, fontSize);
             NeonFill(new Rect(text.xMax - width, text.yMax - 5, width, 2), NeonCyan);
         }
-        DrawSevenMainLabel(text, label, fontSize, entrance, TextAnchor.MiddleRight);
+        if (nightmare) DrawSevenNightmareText(text, label, fontSize, time, opacity);
+        else DrawSevenMainLabel(text, label, fontSize, opacity, TextAnchor.MiddleRight);
         return interactive && NeonPressed(box, index, true);
     }
 
-    void DrawSevenMainLabel(Rect box, string label, int size, float opacity, TextAnchor alignment, bool display = false)
+    void DrawSevenNightmareText(Rect text, string label, int size, float time, float opacity)
     {
+        int tick = Mathf.FloorToInt(time * 26);
+        if (Event.current.type != EventType.Repaint || tick % 13 >= 6)
+        {
+            DrawSevenMainLabel(text, label, size, opacity, TextAnchor.MiddleRight, tint: NeonRed);
+            return;
+        }
+
+        float direction = tick % 2 == 0 ? 1 : -1;
+        var ghost = new Rect(text.position + new Vector2(direction * 9, 2), text.size);
+        DrawSevenMainLabel(ghost, label, size, .48f * opacity, TextAnchor.MiddleRight,
+            tint: new Color32(228, 35, 65, 255));
+        DrawSevenMainLabel(text, label, size, opacity, TextAnchor.MiddleRight, tint: NeonRed);
+        float width = NeonTextWidth(label, size);
+        var sliceStyle = NeonTextStyle(Mathf.Clamp(Mathf.RoundToInt(size * neonPaintScale * neonLayoutMatrix.m11), 1, 512),
+            Color.white, TextAnchor.MiddleRight);
         Color savedColor = GUI.color;
-        GUI.color = NeonOpacity(savedColor, opacity);
-        NeonLabel(box, label, size, Color.white, alignment, display: display);
+        for (int band = 0; band < 3; band++)
+        {
+            float y = text.center.y - 14 + band * 13 + tick % 3 * 2;
+            var slice = new Rect(text.xMax - width - 17, y, width + 34, band == 1 ? 7 : 4);
+            NeonFill(slice, NeonOpacity(NeonBackground, .75f * opacity));
+            Rect clip = NeonPaintRect(slice);
+            float displacement = direction * (band == 1 ? -13 : 11 - band * 2);
+            Rect shifted = NeonPaintRect(new Rect(text.position + Vector2.right * displacement, text.size));
+            shifted.position -= clip.position;
+            GUI.color = savedColor * NeonOpacity(new Color32(255, 79, 107, 255), opacity);
+            GUI.BeginGroup(clip);
+            sliceStyle.Draw(shifted, label, false, false, false, false);
+            GUI.EndGroup();
+        }
+        GUI.color = savedColor;
+    }
+
+    void DrawSevenMainLabel(Rect box, string label, int size, float opacity, TextAnchor alignment,
+        bool display = false, Color? tint = null)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Color savedColor = GUI.color;
+        // Menu rows own their interaction tint. Draw their text without IMGUI hover styling.
+        GUI.color = savedColor * NeonOpacity(tint ?? Color.white, opacity);
+        NeonPaintLabel(box, label, NeonTextStyle(size, Color.white, alignment, display: display), useNormalState: true);
         GUI.color = savedColor;
     }
 
@@ -296,7 +367,7 @@ public partial class KnightLevel
         NeonLabel(new Rect(375, 255, 200, 33), "道具", 18, NeonAmber);
         if (NeonButton(new Rect(375, 295, 530, 53), "刀具", "x01", NeonAmber)) { sevenItem = 0; SetSevenScreen(SevenScreen.Item); }
         if (NeonButton(new Rect(375, 357, 530, 53), "恢復凝膠", $"x{sevenGel:00}", NeonAmber)) { sevenItem = 1; SetSevenScreen(SevenScreen.Item); }
-        if (sevenHasKey && NeonButton(new Rect(375, 419, 530, 53), "地下門鑰匙", "x01", NeonAmber))
+        if (sevenHasKey && !sevenDoorOpen && NeonButton(new Rect(375, 419, 530, 53), "地下門鑰匙", "x01", NeonAmber))
         { sevenItem = 2; SetSevenScreen(SevenScreen.Item); }
         if (NeonButton(new Rect(375, 494, 530, 45), "證據", "EVIDENCE", NeonCyan)) OpenSevenEvidence(SevenScreen.Inventory);
         if (NeonButton(new Rect(375, 566, 530, 42), "關閉背包", "TAB / ESC", NeonAmber)) BackSevenScreen();
@@ -390,7 +461,11 @@ public partial class KnightLevel
         bool sfxChanged = !Mathf.Approximately(sfx, sevenSfxVolume);
         sevenSfxVolume = sfx;
         if (!neonLayoutPreview) ApplySevenAudio();
-        if (sfxChanged) SevenSound(SevenTone.Select);
+        if (sfxChanged && !neonLayoutPreview && Time.unscaledTime >= sevenSfxPreviewAt)
+        {
+            SevenSound(SevenTone.Select);
+            sevenSfxPreviewAt = Time.unscaledTime + .3f;
+        }
 
         NeonSettingCaption(left, 448, "全螢幕／字幕", "", 51, 498);
         if (NeonSwitch(new Rect(field, 457, 104, 32), "全螢幕", sevenFullscreen, false))
@@ -440,8 +515,7 @@ public partial class KnightLevel
     bool NeonPopupBlocksPointer()
     {
         if (sevenScreen != SevenScreen.Settings || sevenSettingsDrop == 0 || sevenDrawSettingsPopup) return false;
-        var e = Event.current;
-        return e.isMouse && sevenSettingsPopup.Contains(e.mousePosition);
+        return sevenSettingsPopup.Contains(Event.current.mousePosition);
     }
 
     void ToggleSevenPicker(int field)
@@ -480,7 +554,8 @@ public partial class KnightLevel
     }
 
     string SlotSevenDetails(SevenSnapshot snapshot) =>
-        SevenSnapshotLabel(snapshot) + "  ·  " + (snapshot.savedAt == 1 ? "舊版存檔" :
+        SevenSnapshotLabel(snapshot) + "  ·  " + SevenDifficultyLabel(snapshot.difficulty) + "  ·  " +
+            (snapshot.savedAt == 1 ? "舊版存檔" :
             new DateTime(snapshot.savedAt, DateTimeKind.Utc).ToLocalTime().ToString("MM/dd HH:mm"));
 
     void DrawSevenSlots(bool saving)

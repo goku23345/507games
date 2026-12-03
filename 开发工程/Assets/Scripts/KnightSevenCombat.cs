@@ -159,6 +159,9 @@ public partial class KnightLevel
         public SevenSlashPlacement At(float x, float y) => new SevenSlashPlacement(new Vector2(x, y), direction, posture, downward);
     }
 
+    [System.Flags]
+    enum SevenSlashContact { None = 0, Wall = 1, Enemy = 2 }
+
     sealed class SevenSlashEffect
     {
         public SevenSlashTiming timing;
@@ -168,6 +171,7 @@ public partial class KnightLevel
         public int frame, strike;
         public SevenSlashPlacement placement;
         public bool onGround, plantedImpact;
+        public SevenSlashContact soundContact;
         public HashSet<Foe> continuingHits;
         public Transform pixelRoot;
         public List<SevenSlashPixel> pixels;
@@ -195,6 +199,7 @@ public partial class KnightLevel
 
     readonly List<SevenSlashEffect> sevenSlashEffects = new List<SevenSlashEffect>(4);
     SevenSlashEffect sevenTrackingSlash;
+    SevenSlashContact sevenSlashContact;
     readonly Queue<double> sevenSlashInputs = new Queue<double>(2);
     double sevenLastSlashPress = double.NegativeInfinity;
     bool sevenCleaveAirCharging;
@@ -239,6 +244,8 @@ public partial class KnightLevel
                 effect.onGround = grounded;
             }
             effect.age = effect == sevenTrackingSlash && atk >= 0 ? atk : effect.age + dt;
+            if (effect.IsContinuingActive)
+                TrackSevenSlashWall(ref effect.soundContact, effect.timing.HitBoxes(effect.age), effect.timing, effect.placement);
             bool groundImpact = CrossedSevenCleaveImpact(effect.strike, effect.onGround, effect.timing, previousAge, effect.age);
             if (groundImpact)
             {
@@ -370,7 +377,7 @@ public partial class KnightLevel
             if (foe.hp <= 0 || foe.y >= y) continue;
             Rect body = EnemyBody(foe);
             foreach (var boxes in timing.HitFrames)
-                if (SlashOverlaps(body, boxes, timing, downward)) return downward;
+                if (SlashOverlaps(body, boxes, timing, downward, out _)) return downward;
         }
         return placement;
     }
@@ -427,17 +434,63 @@ public partial class KnightLevel
             pixels.width * scale.x, pixels.height * scale.y);
     }
 
-    bool SevenSlashOverlaps(Foe enemy, RectInt[] hitBoxes)
+    bool SevenSlashOverlaps(Foe enemy, RectInt[] hitBoxes, out Vector2 contact)
     {
-        if (hitBoxes == null) return PlayerOverlaps(enemy);
-        return SlashOverlaps(EnemyBody(enemy), hitBoxes, SevenCurrentSlash, SevenSlashAt(x, y));
+        Rect body = EnemyBody(enemy);
+        if (hitBoxes != null)
+            return SlashOverlaps(body, hitBoxes, SevenCurrentSlash, SevenSlashAt(x, y), out contact);
+        bool hit = PlayerOverlaps(enemy);
+        contact = hit ? SlashContactPoint(body, PlayerAttack()) : default;
+        return hit;
     }
 
-    static bool SlashOverlaps(Rect body, RectInt[] hitBoxes, SevenSlashTiming timing, SevenSlashPlacement placement)
+    static bool SlashOverlaps(Rect body, RectInt[] hitBoxes, SevenSlashTiming timing, SevenSlashPlacement placement,
+        out Vector2 contact)
     {
         foreach (RectInt box in hitBoxes)
-            if (SlashWorldBox(box, timing, placement).Overlaps(body)) return true;
+        {
+            Rect strike = SlashWorldBox(box, timing, placement);
+            if (!strike.Overlaps(body)) continue;
+            contact = SlashContactPoint(body, strike);
+            return true;
+        }
+        contact = default;
         return false;
+    }
+
+    static Vector2 SlashContactPoint(Rect body, Rect strike) => new Vector2(
+        (Mathf.Max(body.xMin, strike.xMin) + Mathf.Min(body.xMax, strike.xMax)) * .5f,
+        (Mathf.Max(body.yMin, strike.yMin) + Mathf.Min(body.yMax, strike.yMax)) * .5f);
+
+    void TrackSevenSlashWall(ref SevenSlashContact contact, RectInt[] boxes, SevenSlashTiming timing,
+        SevenSlashPlacement placement)
+    {
+        if ((contact & SevenSlashContact.Wall) != 0) return;
+        bool touched = false;
+        if (boxes == null)
+            touched = SevenSlashTouchesSolid(PlayerAttack());
+        else
+            foreach (RectInt box in boxes)
+            {
+                if (!SevenSlashTouchesSolid(SlashWorldBox(box, timing, placement))) continue;
+                touched = true;
+                break;
+            }
+        if (!touched) return;
+        contact |= SevenSlashContact.Wall;
+        SevenSound(SevenTone.SlashWall);
+    }
+
+    bool SevenSlashTouchesSolid(Rect strike)
+    {
+        var room = SevenCurrent;
+        foreach (Rect block in room.cover)
+            if (strike.Overlaps(block)) return true;
+        foreach (Rect floor in room.solidFloors)
+            if (strike.Overlaps(floor)) return true;
+        foreach (Rect tunnel in room.tunnels)
+            if (strike.Overlaps(tunnel)) return true;
+        return room.liftWall is Rect wall && strike.Overlaps(wall);
     }
 
     static bool CrossedSevenCleaveImpact(int strike, bool onGround, SevenSlashTiming timing, float previous, float next)
@@ -457,6 +510,8 @@ public partial class KnightLevel
             AdvanceSevenCleaveWindup(timing);
         if (CrossedSevenCleaveImpact(combo, grounded, timing, previous, atk))
             sevenCleaveShakeRemaining = SevenCleaveShakeDuration;
+        if (previous < timing.HitStart && atk >= timing.HitStart)
+            SevenSound(SevenTone.SlashSwing);
         if (atk >= timing.Duration) atk = -1;
     }
 
@@ -504,6 +559,7 @@ public partial class KnightLevel
             RetireSevenSlashEffect(effect);
         sevenSlashEffects.Clear();
         sevenTrackingSlash = null;
+        sevenSlashContact = SevenSlashContact.None;
     }
 
     void RetireSevenSlashEffect(SevenSlashEffect effect)
@@ -516,7 +572,7 @@ public partial class KnightLevel
     void QueueSevenSlash(double time)
     {
         // Allow both follow-up presses to arrive before the first slash has finished.
-        if (sevenSlashInputs.Count < 2) sevenSlashInputs.Enqueue(time);
+        if (!R07ControlLocked && sevenSlashInputs.Count < 2) sevenSlashInputs.Enqueue(time);
     }
 
     bool TryStartSevenSlash(int requestedFace)
@@ -536,6 +592,7 @@ public partial class KnightLevel
         combo = next;
         sevenCleaveAirCharging = combo == 3 && !grounded;
         swingHits.Clear();
+        sevenSlashContact = SevenSlashContact.None;
         StartSevenSlashEffect();
         return true;
     }
@@ -550,6 +607,7 @@ public partial class KnightLevel
             {
                 // Continue the released blade independently while preserving the swing's facing and hit history.
                 sevenTrackingSlash.continuingHits = new HashSet<Foe>(swingHits);
+                sevenTrackingSlash.soundContact = sevenSlashContact;
             }
             else
             {
@@ -565,7 +623,7 @@ public partial class KnightLevel
         sevenLastSlashPress = double.NegativeInfinity;
     }
 
-    void BeginSevenHurt()
+    void BeginSevenHurt(bool hitStop = true)
     {
         CancelSevenSlash();
         if (hp > 0)
@@ -573,7 +631,12 @@ public partial class KnightLevel
             sevenHurtRemaining = SevenHurtDuration;
             Play("Hurt");
         }
-        BeginSevenImpact();
+        if (hitStop) BeginSevenImpact();
+        else
+        {
+            sevenDirty = true;
+            SevenSound(SevenTone.Hit);
+        }
     }
 
     sealed class SevenShot
@@ -585,7 +648,7 @@ public partial class KnightLevel
     readonly List<SevenShot> sevenShots = new List<SevenShot>();
     readonly Stack<Transform> sevenShotPool = new Stack<Transform>();
 
-    bool IsSevenCombatTutorial => sevenStage == 3 || sevenStage == 4;
+    bool IsSevenCombatTutorial => sevenStage == 2 || sevenStage == 3;
 
     Foe SevenTutorialParryTarget()
     {
@@ -607,7 +670,6 @@ public partial class KnightLevel
         var e = SevenTutorialParryTarget();
         if (e == null) return false;
         CancelSevenDodge();
-        sevenDodgeCarry = 0;
         CancelSevenSlash();
         buffer = 0;
         face = e.x >= x ? 1 : -1;
@@ -616,8 +678,8 @@ public partial class KnightLevel
         e.state = 3;
         e.t = 0;
         e.ramHit = true;
-        e.anim.CrossFadeInFixedTime("Idle", .06f);
-        if (sevenStage == 4) Debug.Log("SEVEN_RANGED_MELEE_PARRIED");
+        e.anim?.CrossFadeInFixedTime("Idle", .06f);
+        if (sevenStage == 3) Debug.Log("SEVEN_RANGED_MELEE_PARRIED");
         return true;
     }
 
@@ -633,8 +695,8 @@ public partial class KnightLevel
         sevenParry = .25f;
         sevenLessons |= 32;
         sevenDirty = true;
-        SevenSound(SevenTone.Accept);
-        SevenMessage(IsSevenCombatTutorial ? "彈反成功 · 敵人出現破綻" : "彈反成功。趁敵人失衡按 J 反擊。", SevenNotice.Parry);
+        PlaySevenParryFeedback();
+        SevenSound(SevenTone.Parry);
         Debug.Log("SEVEN_PARRY");
     }
 
@@ -642,20 +704,27 @@ public partial class KnightLevel
     {
         bool slashActive = SevenSlashHasHitbox;
         RectInt[] hitBoxes = ActiveSevenSlashBoxes();
+        if (slashActive)
+            TrackSevenSlashWall(ref sevenSlashContact, hitBoxes, SevenCurrentSlash, SevenSlashAt(x, y));
+        SevenEnemy activeUnderground = sevenStage == 6 ? SevenCurrent.enemies.Find(enemy => enemy.foe.hp > 0) : null;
         foreach (var enemy in SevenCurrent.enemies)
         {
             var e = enemy.foe;
-            if (e.hp <= 0) continue;
-            TickSevenContinuingSlashHits(enemy);
-            if (e.hp > 0 && slashActive && SevenSlashOverlaps(e, hitBoxes) && swingHits.Add(e))
-                ApplySevenSlashDamage(enemy, combo);
-            if (e.hp == 0) continue;
-            if (e.exitGuard)
+            if (e.hp <= 0)
             {
-                TickBoss(e, dt);
-                if (hp <= 0) return;
+                if (e.exitGuard) TickBoss(e, dt);
+                continue;
             }
+            if (e.exitGuard && !bossEngaged) continue;
+            TickSevenContinuingSlashHits(enemy);
+            if (e.hp > 0 && !BossIsIntangible(e) && slashActive &&
+                SevenSlashOverlaps(e, hitBoxes, out Vector2 contact) && swingHits.Add(e))
+                ApplySevenSlashDamage(enemy, combo, contact, SevenSlashAt(x, y).direction, ref sevenSlashContact);
+            if (e.hp == 0 || sevenStage == 6 && enemy != activeUnderground) continue;
+            if (e.exitGuard) TickBoss(e, dt);
+            else if (enemy.rammer) TickSevenRammer(enemy, dt);
             else TickSevenEnemy(enemy, dt);
+            if (hp <= 0 || sevenParryFeedbackAge == 0 || SevenWhiteboxInputLocked) return;
         }
         TickSevenShots(dt);
     }
@@ -663,38 +732,46 @@ public partial class KnightLevel
     void TickSevenContinuingSlashHits(SevenEnemy enemy)
     {
         var e = enemy.foe;
-        if (e.hp <= 0) return;
+        if (e.hp <= 0 || BossIsIntangible(e)) return;
         Rect body = EnemyBody(e);
         foreach (var effect in sevenSlashEffects)
         {
             if (!effect.IsContinuingActive || effect.continuingHits.Contains(e) ||
-                !SlashOverlaps(body, effect.timing.HitBoxes(effect.age), effect.timing, effect.placement)) continue;
+                !SlashOverlaps(body, effect.timing.HitBoxes(effect.age), effect.timing, effect.placement, out Vector2 contact)) continue;
             effect.continuingHits.Add(e);
-            ApplySevenSlashDamage(enemy, effect.strike);
+            ApplySevenSlashDamage(enemy, effect.strike, contact, effect.placement.direction, ref effect.soundContact);
             if (e.hp == 0) break;
         }
     }
 
-    void ApplySevenSlashDamage(SevenEnemy enemy, int strike)
+    void ApplySevenSlashDamage(SevenEnemy enemy, int strike, Vector2 contact, int direction, ref SevenSlashContact soundContact)
     {
         var e = enemy.foe;
         int amount = strike == 3 ? tuning.thirdAttackDamage : tuning.attackDamage;
-        if (e.state == 3) amount = Mathf.RoundToInt(amount * tuning.counterMultiplier);
+        bool counter = e.state == 3;
+        if (counter) amount = Mathf.RoundToInt(amount * tuning.counterMultiplier);
         int before = e.hp;
         e.hp = Mathf.Max(0, e.hp - amount);
         if (e.hp < before)
         {
             enemy.health.Observe(e.hp);
-            if (hp > 0) BeginSevenImpact();
+            PlaySevenEnemyHit(contact, direction, strike == 3 || counter);
+            if ((soundContact & SevenSlashContact.Enemy) == 0)
+            {
+                soundContact |= SevenSlashContact.Enemy;
+                SevenSound(SevenTone.SlashEnemy);
+            }
+            if (hp > 0) BeginSevenImpact(playerHurt: false);
         }
         if (e.hp != 0) return;
-        e.state = 4;
-        e.anim.CrossFadeInFixedTime("Fall", .1f);
+        if (e.exitGuard) BeginR07Defeat(e);
+        else { e.state = 4; e.anim?.CrossFadeInFixedTime("Fall", .1f); }
         if (e.exitGuard)
         {
             SevenMessage("Boss 已擊敗。向右進入傳送門。");
             Debug.Log("SEVEN_BOSS_DEFEATED");
         }
+        else if (enemy.rammer) SevenMessage("門仍然堵住。到 D2 旁按 " + SevenGameKey("F") + " 重試引撞。");
         else if (SevenClear()) SevenMessage("已清場。向右前進。");
     }
 
@@ -714,14 +791,14 @@ public partial class KnightLevel
                 {
                     e.state = 1;
                     e.t = 0;
-                    e.anim.CrossFadeInFixedTime("Idle", .07f);
-                    if (sevenStage == 4 && enemy.shooting) SevenMessage("紫光是遠程射擊。找掩體或按 " + SevenGameKey("Shift") + " 閃避。", SevenNotice.Warning);
+                    e.anim?.CrossFadeInFixedTime("Idle", .07f);
+                    if (sevenStage == 3 && enemy.shooting) SevenMessage("紫光是遠程射擊。找掩體或按 " + SevenGameKey("Shift") + " 閃避。", SevenNotice.Warning);
                 }
                 else if (distance > 1.65f)
                 {
                     e.x = Mathf.Clamp(e.x + e.face * tuning.enemyChase * dt, e.left, e.right);
-                    if (!e.anim.GetCurrentAnimatorStateInfo(0).IsName("Walk"))
-                        e.anim.CrossFadeInFixedTime("Walk", .08f);
+                    if (e.anim != null && !e.anim.GetCurrentAnimatorStateInfo(0).IsName("Walk"))
+                        e.anim?.CrossFadeInFixedTime("Walk", .08f);
                 }
                 break;
             case 1:
@@ -729,7 +806,7 @@ public partial class KnightLevel
                 e.state = 2;
                 e.t = 0;
                 e.ramHit = false;
-                e.anim.CrossFadeInFixedTime("Attack", .06f);
+                e.anim?.CrossFadeInFixedTime("Attack", .06f);
                 if (enemy.shooting) FireSevenShot(e);
                 break;
             case 2:
@@ -763,11 +840,13 @@ public partial class KnightLevel
         }
     }
 
+    const float SevenShotHeight = .68f;
+
     void FireSevenShot(Foe e)
     {
         var visual = sevenShotPool.Count > 0 ? sevenShotPool.Pop() :
             Box("遠程彈體", Vector3.zero, new Vector3(.38f, .22f, .28f), SevenPurple);
-        float px = e.x + e.face * .55f, py = e.y + .95f;
+        float px = e.x + e.face * .55f, py = e.y + SevenShotHeight;
         visual.position = new Vector3(px, py, -1.85f);
         visual.gameObject.SetActive(true);
         sevenShots.Add(new SevenShot { x = px, y = py, vx = e.face * SevenShotSpeed, remaining = 2.4f, visual = visual });
@@ -793,7 +872,7 @@ public partial class KnightLevel
             bool hit = !blocked && PlayerBody().Overlaps(sweep);
             if (hit && inv <= 0 && !DodgeInvulnerable())
             {
-                ApplyPlayerDamage(tuning.enemyDamage);
+                ApplyPlayerDamage(tuning.enemyDamage, fromEnemy: true);
                 SevenMessage("被彈體命中。遠程彈體不能彈反。", SevenNotice.Warning);
                 Debug.Log("SEVEN_PROJECTILE_HIT");
             }
@@ -807,6 +886,7 @@ public partial class KnightLevel
             {
                 RecycleSevenShot(shot);
                 sevenShots.RemoveAt(i);
+                if (SevenWhiteboxInputLocked) return;
             }
             else
             {

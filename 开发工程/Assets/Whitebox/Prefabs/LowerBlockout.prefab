@@ -2768,7 +2768,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 00912c3de8c2703438ca32072dd14fc2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WhiteboxEncounter
-  enemyPrefab: {fileID: 8952180278575427140, guid: 73b3232c467f3de4bab8085defc69bc4, type: 3}
+  enemyPrefab: {fileID: 0}
   patrolHalfWidth: 20
   exitGuard: 1
 --- !u!1 &3854179906754862755

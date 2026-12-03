@@ -49,6 +49,7 @@ public partial class KnightLevel
         public int frame;
         public float frameTime, promptPower;
         public bool playingSave;
+        public Transform lamp;
     }
 
     const int SevenSaveLoopFrames = 4;
@@ -64,14 +65,20 @@ public partial class KnightLevel
     void BuildSevenMapSavePoint(SevenRoom room, SevenMapItem item, Vector2 point)
     {
         var checkpoint = new SevenMapSavePoint { id = item.Id, position = point };
-        if (sevenSaveLoopSprites == null)
+        if (room != sevenRooms[0])
+        {
+            SevenBox(room, "存檔終端", point.x, point.y + .7f, -.12f, .85f, 1.4f, .7f, SevenFrameColor);
+            checkpoint.lamp = SevenBox(room, "存檔指示燈", point.x, point.y + 1.09f, -.51f,
+                .53f, .28f, .13f, SevenGold);
+        }
+        else if (sevenSaveLoopSprites == null)
         {
             LoadPixelFxAtlas("SavePoint/savepoint-spritesheet", SevenSavePixelsPerUnit,
                 out sevenSaveLoopSprites, out sevenSaveLoopDurations);
             LoadPixelFxAtlas("SavePoint/savepoint-interaction-spritesheet", SevenSavePixelsPerUnit,
                 out sevenSaveInteractionSprites, out sevenSaveInteractionDurations);
         }
-        if (sevenSaveLoopSprites.Length == SevenSaveLoopFrames * 2 && sevenSaveInteractionSprites.Length == 12)
+        if (checkpoint.lamp == null && sevenSaveLoopSprites.Length == SevenSaveLoopFrames * 2 && sevenSaveInteractionSprites.Length == 12)
         {
             var visual = new GameObject(item.Label).AddComponent<SpriteRenderer>();
             visual.transform.SetParent(room.root.transform, false);
@@ -94,7 +101,7 @@ public partial class KnightLevel
         float distance = float.PositiveInfinity;
         foreach (var point in SevenCurrent.savePoints)
         {
-            if (!NearSeven(point.position.x, point.position.y, .85f) || point == sevenBossSave && !SevenClear()) continue;
+            if (!NearSeven(point.position.x, point.position.y, .85f) || point == sevenBossSave && (!SevenClear() || !liftCrossed && !sevenSaved)) continue;
             float dx = Mathf.Abs(x - point.position.x);
             if (dx >= distance) continue;
             closest = point;
@@ -112,9 +119,8 @@ public partial class KnightLevel
     void TickSevenWorldPrompts(float dt)
     {
         bool interactive = sevenCutTime == 0;
-        sevenKeyPromptPower = StepSevenWorldPromptPower(sevenKeyPromptPower, interactive && CanPickUpSevenKey(), dt);
+        sevenKeyPromptPower = StepSevenWorldPromptPower(sevenKeyPromptPower, interactive && AtSevenArchiveDesk(), dt);
         sevenDoorPromptPower = StepSevenWorldPromptPower(sevenDoorPromptPower, interactive && AtSevenUndergroundDoor(), dt);
-        if (sevenDoorPromptPower == 0) sevenDoorNeedsKey = false;
         var nearby = interactive && SevenCurrent.savePoints.Count > 0 ? NearbySevenMapSavePoint() : null;
         foreach (var point in SevenCurrent.savePoints)
             point.promptPower = StepSevenWorldPromptPower(point.promptPower, point == nearby, dt);
@@ -134,6 +140,7 @@ public partial class KnightLevel
 
     void PlaySevenMapSave(SevenMapSavePoint point)
     {
+        if (point.lamp != null) SevenColor(point.lamp, SevenReady);
         if (point.visual == null || point.playingSave) return;
         point.playingSave = true;
         point.frame = 0;
@@ -143,6 +150,11 @@ public partial class KnightLevel
 
     void TickSevenMapSavePoint(SevenMapSavePoint point, float dt)
     {
+        if (point.lamp != null)
+        {
+            SevenColor(point.lamp, SevenMapPointSaved(point) ? SevenReady : SevenGold);
+            return;
+        }
         if (point.visual == null) return;
         point.frameTime += dt;
         while (true)
@@ -185,10 +197,16 @@ public partial class KnightLevel
         var bounds = new Rect(point.x - size.x * .5f, point.y, size.x, size.y);
         int count = SevenMapCatalog.StairCount(bounds.height);
         room.stairs.Add(new SevenMapStairs { bounds = bounds, risesLeft = risesLeft, count = count });
+        SpriteRenderer art = null;
+        bool painted = room.artStage == 3 && Mathf.Approximately(bounds.xMin, SevenArtLeft(room) + 1639f / SevenMapCatalog.StagePixelsPerUnit);
+        if (room.artStage == 6 && Mathf.Approximately(bounds.xMin, SevenArtLeft(room) + 597f / SevenMapCatalog.StagePixelsPerUnit))
+            art = DrawSevenNaturalSprite(room, room.stageSprites["stairs"], bounds.xMin, bounds.yMax, SevenSurfaceOrder);
+        if (art != null) art.flipX = risesLeft;
         for (int i = 0; i < count; i++)
         {
             Rect tread = SevenMapCatalog.StairTread(bounds, risesLeft, i, count);
             room.cover.Add(tread);
+            if (painted || art != null) continue;
             SevenBox(room, "樓梯踏級", tread.center.x, tread.center.y, 0, tread.width, tread.height, 2.4f,
                 new Color(.31f, .48f, .46f));
             SevenBox(room, "樓梯踏級邊緣", tread.center.x, tread.yMax - .025f, -.02f, tread.width, .05f, 2.43f, SevenReady);
@@ -210,9 +228,11 @@ public partial class KnightLevel
 
             if (!grounded || x < bounds.xMin || x > bounds.xMax) continue;
             float top = stairs.TopAt(x);
-            if (Mathf.Abs(y - top) <= maxStep &&
-                (top >= y || previousX >= bounds.xMin && previousX <= bounds.xMax &&
-                    Mathf.Abs(y - stairs.TopAt(previousX)) < .04f))
+            bool onTread = previousX >= bounds.xMin && previousX <= bounds.xMax &&
+                Mathf.Abs(y - stairs.TopAt(previousX)) < .04f;
+            bool enteringLowSide = (stairs.risesLeft ? previousX > bounds.xMax : previousX < bounds.xMin) &&
+                Mathf.Abs(y - bounds.yMin) < .04f;
+            if (onTread || enteringLowSide || top >= y && top - y <= maxStep)
                 y = top;
         }
     }
@@ -260,6 +280,18 @@ public partial class KnightLevel
         module.height = size.y;
         var trap = new SevenMapTrap { module = module };
         trap.strip = BuildSpikeVisuals(module, Mathf.Clamp(Mathf.RoundToInt(size.x / .33f), 2, 36), trap.teeth);
+        if (room.stageSprites != null && room.stageSprites.TryGetValue("spike-teeth", out var teethSprite) &&
+            Mathf.Approximately(size.x, teethSprite.rect.width / SevenMapCatalog.StagePixelsPerUnit) &&
+            Mathf.Approximately(size.y, teethSprite.rect.height / SevenMapCatalog.StagePixelsPerUnit))
+        {
+            var art = DrawSevenNaturalSprite(room, teethSprite, point.x - size.x * .5f,
+                point.y + size.y, SevenMechanismOrder);
+            var edge = new GameObject("伸縮刺列").transform;
+            edge.SetParent(root, false);
+            art.transform.SetParent(edge, true);
+            foreach (var tooth in trap.teeth) HideSevenModuleMesh(tooth);
+            trap.teeth.Add(edge);
+        }
         room.traps.Add(trap);
     }
 
@@ -312,7 +344,7 @@ public partial class KnightLevel
             gel.visual.SetActive(false);
             sevenGel++;
             sevenDirty = true;
-            SevenSound(SevenTone.Accept);
+            SevenSound(SevenTone.WorldCue);
             SevenMessage("已取得恢復凝膠。", SevenNotice.Recovery);
             if (sevenGel >= SevenMaximumGel) return;
         }
@@ -332,13 +364,32 @@ public partial class KnightLevel
 
     void BlockSevenMapObstacles(SevenRoom room)
     {
+        BlockSevenMapSides(room.obstacles);
+        BlockSevenMapSides(room.solidFloors, allowSmallStep: true);
+    }
+
+    void BlockSevenMapSides(List<Rect> blocks, bool allowSmallStep = false)
+    {
         Rect body = PlayerBody();
-        foreach (Rect block in room.obstacles)
+        float edgeRecovery = sevenStage == 1 ? tuning.playerHalfWidth : 0;
+        foreach (Rect block in blocks)
         {
             if (body.yMin >= block.yMax || body.yMax <= block.yMin) continue;
             float left = block.xMin - tuning.playerHalfWidth, right = block.xMax + tuning.playerHalfWidth;
-            if (previousX <= left && x > left) x = left;
-            if (previousX >= right && x < right) x = right;
+            bool enteringLeft = previousX <= left + edgeRecovery && x > previousX && x > left;
+            bool enteringRight = previousX >= right - edgeRecovery && x < previousX && x < right;
+            if (!enteringLeft && !enteringRight) continue;
+            if (allowSmallStep && grounded && block.yMax - y <= .4f)
+            {
+                // Keep the small height change under the maintenance pipe walkable in both directions.
+                if (x >= block.xMin - SevenFloorSupportMargin && x <= block.xMax + SevenFloorSupportMargin)
+                {
+                    y = block.yMax;
+                    body = PlayerBody();
+                }
+                continue;
+            }
+            x = enteringLeft ? left : right;
         }
     }
 
@@ -346,18 +397,23 @@ public partial class KnightLevel
     {
         Rect body = PlayerBody();
         float ceiling = float.PositiveInfinity;
-        foreach (Rect block in room.obstacles)
-            if (body.xMax > block.xMin && body.xMin < block.xMax &&
-                body.yMax > block.yMin && body.yMax - (y - oldY) <= block.yMin)
-                ceiling = Mathf.Min(ceiling, block.yMin);
-        foreach (Rect tunnel in room.tunnels)
-            if (body.xMax > tunnel.xMin && body.xMin < tunnel.xMax &&
-                body.yMax > tunnel.yMin && body.yMax - (y - oldY) <= tunnel.yMin)
-                ceiling = Mathf.Min(ceiling, tunnel.yMin);
+        float previousHead = body.yMax - (y - oldY);
+        ceiling = FindSevenMapCeiling(room.obstacles, body, previousHead, ceiling);
+        ceiling = FindSevenMapCeiling(room.solidFloors, body, previousHead, ceiling);
+        ceiling = FindSevenMapCeiling(room.tunnels, body, previousHead, ceiling);
         if (float.IsFinite(ceiling))
         {
             y -= body.yMax - ceiling;
             vy = 0;
         }
+    }
+
+    static float FindSevenMapCeiling(List<Rect> blocks, Rect body, float previousHead, float ceiling)
+    {
+        foreach (Rect block in blocks)
+            if (body.xMax > block.xMin && body.xMin < block.xMax &&
+                body.yMax > block.yMin && previousHead <= block.yMin)
+                ceiling = Mathf.Min(ceiling, block.yMin);
+        return ceiling;
     }
 }

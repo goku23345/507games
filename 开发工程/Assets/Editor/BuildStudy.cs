@@ -138,7 +138,7 @@ public static class BuildStudy {
    if(marker.role==WhiteboxMarker.Role.StoryItem)marker.transform.position=new Vector3(153,-18,0);
    if(marker.role==WhiteboxMarker.Role.ReturnExit)marker.transform.position=new Vector3(156,-18,0);
   }
-  var tuning=AssetDatabase.LoadAssetAtPath<CombatTuning>("Assets/Resources/CombatTuning.asset");tuning.bossHP=240;tuning.bossChargeDuration=1.1f;EditorUtility.SetDirty(tuning);
+  var tuning=AssetDatabase.LoadAssetAtPath<CombatTuning>("Assets/Resources/CombatTuning.asset");tuning.bossHP=240;EditorUtility.SetDirty(tuning);
   EditorSceneManager.SaveScene(scene);PrefabUtility.SaveAsPrefabAsset(level.gameObject,"Assets/Whitebox/Prefabs/LowerBlockout.prefab");AssetDatabase.SaveAssets();
   EditorSceneManager.OpenScene("Assets/Scenes/DodgeStudy.unity",OpenSceneMode.Single);BuildCurrentPlayer();
  }
@@ -190,7 +190,7 @@ public static class BuildStudy {
 
  static Transform Zone(Transform parent,string name){var g=new GameObject(name).transform;g.SetParent(parent,false);return g;}
  static Transform Point(Transform parent,string name,WhiteboxMarker.Role role,float x,float y){var g=Zone(parent,name);g.position=new Vector3(x,y,0);g.gameObject.AddComponent<WhiteboxMarker>().role=role;return g;}
- static Transform Encounter(Transform parent,string name,float x,float y,float radius,bool endGuard){var g=Zone(parent,name);g.position=new Vector3(x,y,0);var c=g.gameObject.AddComponent<WhiteboxEncounter>();c.patrolHalfWidth=radius;c.exitGuard=endGuard;c.enemyPrefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Enemy.prefab");return g;}
+ static Transform Encounter(Transform parent,string name,float x,float y,float radius,bool endGuard){var g=Zone(parent,name);g.position=new Vector3(x,y,0);var c=g.gameObject.AddComponent<WhiteboxEncounter>();c.patrolHalfWidth=radius;c.exitGuard=endGuard;c.enemyPrefab=endGuard?null:AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Enemy.prefab");return g;}
  static Transform Surface(Transform parent,string name,float left,float right,float top,Material body,Material edge,bool shortcut=false){
   var g=Zone(parent,name);g.position=new Vector3((left+right)/2,top,0);g.gameObject.AddComponent<WhiteboxPlatform>().shortcutOnly=shortcut;
   var b=LowerBox("Visual_Block",Vector3.zero,new Vector3(1,.44f,2.4f),body);b.transform.SetParent(g,false);b.transform.localPosition=new Vector3(0,-.22f,0);

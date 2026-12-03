@@ -56,10 +56,10 @@ public partial class KnightLevel {
   if(spikes==null)return;spikeTime+=dt;
   int cycle=Mathf.FloorToInt(spikeTime/SpikeCycle);
   if(inLower||SpikePhase()!=2||spikeHitCycle==cycle||inv>0||!SpikeRect().Overlaps(PlayerBody())||EvadeContact())return;
-  spikeHitCycle=cycle;ApplyPlayerDamage(spikes.damage);
+  spikeHitCycle=cycle;int amount=ApplyPlayerDamage(spikes.damage);
   if(sevenActive)SevenMessage("地刺命中。看黃燈預警，等縮回或跳過。", SevenNotice.Warning);
-  else message="地刺命中 -"+spikes.damage+"：观察黄灯，等待回缩或跳过。";
-  Debug.Log("SPIKE_HIT damage="+spikes.damage+" hp="+hp);
+  else message="地刺命中 -"+amount+"：观察黄灯，等待回缩或跳过。";
+  Debug.Log("SPIKE_HIT damage="+amount+" hp="+hp);
  }
  void VisualSpikes()
  {

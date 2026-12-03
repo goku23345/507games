@@ -57,13 +57,16 @@ public partial class KnightLevel
         return new Rect(topLeft * neonPaintScale, (bottomRight - topLeft) * neonPaintScale);
     }
 
-    void NeonPaintLabel(Rect rect, string value, GUIStyle style)
+    void NeonPaintLabel(Rect rect, string value, GUIStyle style, bool useNormalState = false)
     {
+        if (useNormalState && Event.current.type != EventType.Repaint) return;
         int originalSize = style.fontSize;
         float textScale = neonPaintScale * neonLayoutMatrix.m11;
         if (textScale != 1)
             style.fontSize = Mathf.Clamp(Mathf.RoundToInt(originalSize * textScale), 1, 512);
-        GUI.Label(NeonPaintRect(rect), value, style);
+        Rect paint = NeonPaintRect(rect);
+        if (useNormalState) style.Draw(paint, value, false, false, false, false);
+        else GUI.Label(paint, value, style);
         style.fontSize = originalSize;
     }
 
@@ -114,7 +117,6 @@ public partial class KnightLevel
         };
         hp = 70;
         sevenGel = 2;
-        coinsTaken = 4;
         sevenHasKey = true;
         sevenSaved = true;
         sevenEvidence = SevenArchive | SevenFootage | SevenSample;
@@ -126,10 +128,9 @@ public partial class KnightLevel
         sevenConfirmTitle = "覆寫手動存檔？";
         sevenConfirmBody = "06 Boss 門前 · 手動槽 01";
         sevenConfirmButton = "覆寫";
-        sevenMessageTime = 2.5f;
+        sevenMessageTime = page == NeonUiPage.Hud && variant == 1 ? 0 : 2.5f;
         sevenNotice = page != NeonUiPage.Hud ? SevenNotice.Saved : variant switch
         {
-            1 => SevenNotice.Parry,
             2 => SevenNotice.Evade,
             _ => SevenNotice.Saved
         };

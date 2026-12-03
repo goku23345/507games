@@ -18,14 +18,10 @@ public partial class KnightLevel
     GUIStyle sevenSliderStyle, sevenThumbStyle;
     Font neonDisplayFont;
     Texture2D neonPanelFrame, neonRowFrame, neonDisabledRow, neonPrimary, neonGhost, neonDanger, neonDropdown, neonDropdownPanel, neonHpFrame;
-    Texture2D neonArrowUp, neonArrowDown, neonScanlines, neonDeathBackground;
+    Texture2D neonArrowUp, neonArrowDown, neonGoArrow, neonScanlines, neonDeathBackground;
     SevenHealthDisplay sevenPlayerHealth;
     readonly Dictionary<(int, Color, TextAnchor, bool, bool, bool), GUIStyle> neonTextStyles =
         new Dictionary<(int, Color, TextAnchor, bool, bool, bool), GUIStyle>();
-    static readonly string[] NeonHudFullLabels = { "跳", "刀", "閃避", "背包", "暫停" };
-    static readonly string[] NeonHudFullKeys = { "Space", "J", "Shift", "Tab", "Esc" };
-    static readonly string[] NeonHudTutorLabels = { "跳", "閃避", "背包", "暫停" };
-    static readonly string[] NeonHudTutorKeys = { "Space", "Shift", "Tab", "Esc" };
 
     void LoadSevenExampleSkin()
     {
@@ -41,6 +37,7 @@ public partial class KnightLevel
         neonHpFrame = LoadNeonTexture("hp-frame");
         neonArrowUp = LoadNeonTexture("arrow-up");
         neonArrowDown = LoadNeonTexture("arrow-down");
+        neonGoArrow = LoadNeonTexture("arrow-go");
 
         neonScanlines = new Texture2D(1, 3, TextureFormat.RGBA32, false)
         {
@@ -266,6 +263,7 @@ public partial class KnightLevel
     {
         int index = available ? sevenUiNextRow++ : -1;
         hover = !neonLayoutPreview && available && !NeonPopupBlocksPointer() && NeonPaintRect(box).Contains(Event.current.mousePosition);
+        if (hover) sevenUiHoverCandidate = index;
         if (Event.current.type == EventType.MouseDown && hover)
         {
             sevenUiFocus = index;
@@ -342,6 +340,7 @@ public partial class KnightLevel
         int index = keyboard ? NeonControl(box, true, out _, out held) : -1;
         var asset = danger ? neonDanger : primary ? neonPrimary : neonGhost;
         bool hover = !neonLayoutPreview && !NeonPopupBlocksPointer() && NeonPaintRect(box).Contains(Event.current.mousePosition);
+        if (!keyboard && hover) sevenUiHoverCandidate = int.MaxValue;
         held |= !keyboard && hover && Input.GetMouseButton(0);
         bool focused = index >= 0 && index == sevenUiFocus;
         Rect paint = box;
@@ -602,7 +601,7 @@ public partial class KnightLevel
         DrawSevenBattleCues();
 
         bool notice = sevenMessageTime > 0;
-        bool prominentCue = notice && (sevenNotice == SevenNotice.Parry || sevenNotice == SevenNotice.Evade);
+        bool prominentCue = notice && sevenNotice == SevenNotice.Evade;
         bool toast = notice && !prominentCue;
         Rect objective = new Rect(19, toast ? 549 : 611, 280, 90);
         using (NeonMoveGroup("hud.objective", "任務目標", objective))
@@ -626,7 +625,6 @@ public partial class KnightLevel
                 sevenNotice == SevenNotice.Saved ? "已存檔" : sevenNotice == SevenNotice.Warning ? "警戒" : "通知",
                 sevenNotice == SevenNotice.Saved ? "SAVED" : sevenNotice == SevenNotice.Warning ? "WARNING" : "", message);
         }
-        DrawSevenHudInputs();
     }
 
     void DrawSevenPlayerStatus()
@@ -653,22 +651,7 @@ public partial class KnightLevel
         }
 
         DrawSevenSupply(new Rect(18, 115, 103, 48), sevenGel, false);
-        if (sevenHasKey) DrawSevenSupply(new Rect(132, 115, 96, 48), 1, true);
-        DrawSevenCoinTotal();
-    }
-
-    void DrawSevenCoinTotal()
-    {
-        var box = new Rect(239, 115, 102, 48);
-        using var layout = NeonMoveGroup("hud.coins", "金幣計數", box);
-        NeonFill(box, new Color32(4, 7, 18, 182));
-        NeonStroke(box, new Color32(22, 54, 72, 255), 2);
-        var icon = new Rect(box.x + 11, box.y + 11, 25, 25);
-        NeonCutRect(icon, NeonAmber, 6);
-        NeonCutRect(new Rect(icon.x + 2, icon.y + 2, 21, 21), new Color32(75, 47, 10, 255), 4);
-        NeonLabel(icon, "◆", 11, NeonAmber, TextAnchor.MiddleCenter);
-        NeonLabel(new Rect(box.x + 43, box.y, box.width - 46, box.height),
-            $"{coinsTaken:00}/{sevenMapCoinTotal:00}", 22, NeonAmber, numbers: true);
+        if (sevenHasKey && !sevenDoorOpen) DrawSevenSupply(new Rect(132, 115, 96, 48), 1, true);
     }
 
     void DrawSevenSupply(Rect box, int count, bool isKey)
@@ -711,12 +694,7 @@ public partial class KnightLevel
     void DrawSevenBattleCues()
     {
         if (sevenMessageTime <= 1.4f) return;
-        if (sevenNotice == SevenNotice.Parry)
-        {
-            DrawSevenHudChip(new Rect(441, 342, 159, 36), "招架", "PARRY", NeonAmber);
-            DrawSevenHudChip(new Rect(614, 342, 158, 36), "破綻", "OPEN!", NeonMagenta);
-        }
-        else if (sevenNotice == SevenNotice.Evade)
+        if (sevenNotice == SevenNotice.Evade)
             DrawSevenHudChip(new Rect(527, 342, 225, 36), "免傷", "NO DAMAGE", NeonGreen);
     }
 
@@ -736,46 +714,6 @@ public partial class KnightLevel
         NeonFill(new Rect(box.x + 11, box.y + 11, 7, 7), color);
         NeonBilingual(new Rect(box.x + 30, box.y + 5, box.width - 40, 20), label, english, 11, color, true);
         NeonLabel(new Rect(box.x + 30, box.y + 25, box.width - 40, 23), body, 11, NeonMuted, wrap: true);
-    }
-
-    void DrawSevenHudInputs()
-    {
-        const float right = 1261, y = 661;
-        bool showAttack = !IsSevenCombatTutorial;
-        string[] labels = showAttack ? NeonHudFullLabels : NeonHudTutorLabels;
-        string[] binds = showAttack ? NeonHudFullKeys : NeonHudTutorKeys;
-        float width = 16;
-        for (int i = 0; i < binds.Length; i++)
-            width += NeonHudKeyWidth(SevenGameKey(binds[i])) + NeonTextWidth(labels[i], 11) + 17;
-        Rect strip = new Rect(right - width, y, width, 40);
-        using (NeonMoveGroup("hud.inputs", "操作提示列", strip))
-        {
-            NeonFill(strip, new Color32(4, 7, 18, 174));
-            NeonFill(new Rect(strip.x, strip.y, 3, strip.height), NeonCyan);
-            float xx = strip.x + 12;
-            for (int i = 0; i < binds.Length; i++)
-            {
-                string key = SevenGameKey(binds[i]);
-                float ww = NeonHudKeyWidth(key);
-                DrawSevenHtmlKey(new Rect(xx, y + 7, ww, 27), key, NeonCyan);
-                xx += ww + 7;
-                float textWidth = NeonTextWidth(labels[i], 11);
-                NeonLabel(new Rect(xx, y + 7, textWidth + 2, 27), labels[i], 11, NeonMuted);
-                xx += textWidth + 10;
-            }
-        }
-
-    }
-
-    static float NeonHudKeyWidth(string key) => key.Length <= 1 ? 27 : Mathf.Max(36, 13 + key.Length * 10);
-
-    void DrawSevenHtmlKey(Rect rect, string value, Color color)
-    {
-        NeonFill(rect, new Color32(5, 14, 25, 244));
-        NeonFill(new Rect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height / 2), new Color(color.r, color.g, color.b, .15f));
-        NeonStroke(rect, color, 2);
-        NeonLabel(rect, value.ToUpperInvariant(), value.Length == 1 ? 11 : 9, color, TextAnchor.MiddleCenter,
-            display: true);
     }
 
     string SevenGameKey(string key)

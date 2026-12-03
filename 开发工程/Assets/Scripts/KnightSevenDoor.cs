@@ -3,73 +3,50 @@ using UnityEngine;
 public partial class KnightLevel
 {
     const float SevenStandingHeroScale = 1.5f;
-    // The standing idle art occupies 40 pixels at 32 pixels per unit before scaling.
-    const float SevenUndergroundDoorHeight = 40f / 32f * SevenStandingHeroScale * 3f;
-    // The visible frame is 78 × 128 pixels inside the padded sprite cell.
-    const float SevenDoorFramePixelHeight = 128f;
-    const float SevenUndergroundDoorHalfWidth = SevenUndergroundDoorHeight * (78f / SevenDoorFramePixelHeight) * .5f;
-    const int SevenDoorOpeningFirst = 4, SevenDoorOpenFirst = 16, SevenDoorFrameCount = 20;
-    Sprite[] sevenDoorSprites;
-    float[] sevenDoorDurations;
-    int sevenDoorFrame;
-    float sevenDoorFrameTime;
-    bool sevenDoorNeedsKey;
+    const float SevenUndergroundDoorHeight = 3.05f, SevenUndergroundDoorHalfWidth = 1.05f;
+    const float SevenDoorOpeningSeconds = .8f;
+    float sevenDoorOpeningRemaining;
 
-    bool SevenUndergroundDoorOpening => sevenDoorFrame >= SevenDoorOpeningFirst && sevenDoorFrame < SevenDoorOpenFirst;
+    bool SevenUndergroundDoorOpening => sevenDoorOpeningRemaining > 0;
     bool SevenUndergroundDoorReady => sevenDoorOpen && !SevenUndergroundDoorOpening;
 
     void BuildSevenUndergroundDoor(SevenRoom room)
     {
-        const string atlas = "UndergroundDoor/stage02-hidden-door-spritesheet";
-        const float pixelsPerUnit = SevenDoorFramePixelHeight / SevenUndergroundDoorHeight;
-        if (!LoadPixelFxAtlas(atlas, pixelsPerUnit, out sevenDoorSprites, out sevenDoorDurations) ||
-            sevenDoorSprites.Length != SevenDoorFrameCount || System.Array.Exists(sevenDoorDurations, seconds => seconds <= 0))
-            return;
-
-        Vector2 placement = room.doorPosition;
-        float floorY = float.NegativeInfinity;
-        foreach (var floor in room.floors)
-            if (placement.x >= floor.left && placement.x <= floor.right && floor.top <= placement.y)
-                floorY = Mathf.Max(floorY, floor.top);
-        // Close small gaps left by floor edits while retaining the authored interaction position.
-        float baseY = placement.y - floorY <= .3f ? floorY : placement.y;
-        room.doorVisual = new GameObject("地下暗門").AddComponent<SpriteRenderer>();
-        room.doorVisual.transform.SetParent(room.root.transform, false);
-        room.doorVisual.transform.position = new Vector3(placement.x, baseY, -1.35f);
-        room.doorVisual.sprite = sevenDoorSprites[0];
+        var door = room.doorPosition;
+        if (!DressSevenD1(room))
+        {
+            BuildSevenGateFrame(room, "D1 地下室", door.x, door.y, SevenGold);
+            room.doorVisual = SevenBox(room, "D1 門板", door.x, door.y + 1.32f, .4f,
+                1.72f, 2.64f, .25f, new Color(.43f, .32f, .18f));
+        }
+        float lampHeight = room.doorOpenArt == null ? 2.83f : 3.63f;
+        room.doorLamp = SevenBox(room, "D1 鎖燈", door.x, door.y + lampHeight, -1.61f,
+            .45f, .14f, .18f, SevenGold);
     }
 
     void ResetSevenUndergroundDoor(SevenRoom room)
     {
-        sevenDoorFrameTime = 0;
-        sevenDoorNeedsKey = false;
-        SetSevenUndergroundDoorFrame(room, sevenDoorOpen ? SevenDoorOpenFirst : 0);
+        sevenDoorOpeningRemaining = 0;
+        TickSevenUndergroundDoor(room, 0);
     }
 
     void PlaySevenUndergroundDoorOpening()
     {
-        sevenDoorFrameTime = 0;
-        var room = SevenCurrent;
-        SetSevenUndergroundDoorFrame(room, room.doorVisual != null ? SevenDoorOpeningFirst : SevenDoorOpenFirst);
-    }
-
-    void SetSevenUndergroundDoorFrame(SevenRoom room, int frame)
-    {
-        sevenDoorFrame = frame;
-        if (room.doorVisual != null) room.doorVisual.sprite = sevenDoorSprites[frame];
+        sevenDoorOpeningRemaining = SevenDoorOpeningSeconds;
     }
 
     void TickSevenUndergroundDoor(SevenRoom room, float dt)
     {
         if (room.doorVisual == null) return;
-        sevenDoorFrameTime += dt;
-        while (sevenDoorFrameTime + .000001f >= sevenDoorDurations[sevenDoorFrame])
+        sevenDoorOpeningRemaining = Mathf.Max(0, sevenDoorOpeningRemaining - dt);
+        float opening = sevenDoorOpen ? 1 - sevenDoorOpeningRemaining / SevenDoorOpeningSeconds : 0;
+        if (room.doorOpenArt != null)
         {
-            sevenDoorFrameTime = Mathf.Max(0, sevenDoorFrameTime - sevenDoorDurations[sevenDoorFrame]);
-            int next = sevenDoorFrame + 1;
-            if (next == SevenDoorOpeningFirst) next = 0;
-            else if (next == SevenDoorFrameCount) next = SevenDoorOpenFirst;
-            SetSevenUndergroundDoorFrame(room, next);
+            room.doorOpenArt.enabled = opening > 0;
+            room.doorVisual.GetComponent<SpriteRenderer>().color = new Color(1, 1, 1, 1 - opening);
         }
+        else room.doorVisual.position = new Vector3(room.doorPosition.x, room.doorPosition.y + 1.32f + 2.65f * opening, .4f);
+        room.doorVisual.gameObject.SetActive(opening < 1);
+        SevenColor(room.doorLamp, sevenDoorOpen ? SevenReady : SevenGold);
     }
 }

@@ -5,21 +5,38 @@ using UnityEngine.SceneManagement;
 
 public partial class KnightLevel
 {
+    enum SevenDifficulty { Hard, Easy, Nightmare }
+    SevenDifficulty sevenDifficulty;
+
+    static string SevenDifficultyLabel(SevenDifficulty difficulty) => difficulty switch
+    {
+        SevenDifficulty.Easy => "簡單",
+        SevenDifficulty.Nightmare => "惡夢",
+        _ => "困難"
+    };
+
+    int SevenEnemyMaxHealth(Foe enemy) => (enemy.exitGuard ? SevenBossMaxHealth : tuning.enemyHP) *
+        (sevenDifficulty == SevenDifficulty.Nightmare ? 2 : 1);
+
     const float SevenStep = .02f, SevenCutLength = 1.1f, SevenCutArrival = .36f;
-    const float SevenDodgeCancelCarry = .08f;
+    const float SevenCoyoteDuration = .30f;
+    const float SevenDodgePlaybackSpeed = 1.5f;
     const float SevenHitStopDuration = .10f, SevenShakeDuration = .22f;
+    const float SevenPlayerHitStopDuration = .12f;
     const float SevenCleaveShakeDuration = .14f;
     const float SevenHurtDuration = .27272728f;
     const float SevenRestartDelay = .55f, SevenDeathBlinkPeriod = 1.2f;
     const string SevenSaveKey = "DodgeStudy.SevenStage.BossDoor.v1";
 
     bool sevenActive, sevenTesting, sevenLow, sevenSlide, sevenHasKey, sevenDoorOpen, sevenSaved, sevenComplete;
-    bool sevenCrouchHeld, sevenParryPressed, sevenCutSwapped;
+    bool sevenCrouchHeld, sevenParryPressed, sevenCutSwapped, sevenCutChapterPanel;
     bool sevenDoorEnterPressed, sevenDoorUpHeld;
-    int sevenStage = 1, sevenDestination, sevenCarryFacing = 1;
-    float sevenParry = -1, sevenParryCooldown, sevenDodgeCooldown, sevenDodgeCarry, sevenCutTime, sevenMessageTime;
+    int sevenStage = 1, sevenDestination;
+    float sevenParry = -1, sevenParryCooldown, sevenDodgeCooldown, sevenCutTime, sevenMessageTime;
     float sevenHitStop, sevenShakeRemaining, sevenCleaveShakeRemaining, sevenDeathAge, sevenRestartRemaining, sevenHurtRemaining;
     string sevenArrival = "";
+    const float SevenStageTitleDuration = 1.65f, SevenDirectionCueDuration = 2.2f;
+    float sevenStageTitleTime, sevenDirectionCueTime;
     SevenPortalTravel sevenTravel;
     int SevenSaveState
     {
@@ -30,11 +47,12 @@ public partial class KnightLevel
         }
     }
 
-    void StartSeven()
+    void StartSeven(string[] args)
     {
         sevenActive = true;
-        string[] args = Environment.GetCommandLineArgs();
-        sevenTesting = Array.IndexOf(args, "-verify-seven") >= 0;
+        bool verifyWhitebox = Array.IndexOf(args, "-verify-whitebox-flow") >= 0;
+        bool verifyR07 = Array.IndexOf(args, "-verify-r07") >= 0;
+        sevenTesting = verifyWhitebox || verifyR07 || Array.IndexOf(args, "-verify-seven") >= 0;
         sevenIsolatedData = sevenTesting || Array.IndexOf(args, "-ui-preview") >= 0;
 #if UNITY_EDITOR
         int previewStage = UnityEditor.SessionState.GetInt(SevenMapLayout.PreviewStageKey, 0);
@@ -46,6 +64,7 @@ public partial class KnightLevel
         cam = Camera.main;
         font = CreateWhiteboxFont();
         StartSevenInterface();
+        LoadSevenParryFeedback();
         RenderSettings.ambientLight = new Color(.72f, .78f, .85f);
         var light = new GameObject("Whitebox key light").AddComponent<Light>();
         light.type = LightType.Directional;
@@ -54,15 +73,19 @@ public partial class KnightLevel
         hero = player.GetComponent<SpriteRenderer>();
         heroAnim = player.GetComponent<Animator>();
         hero.sortingOrder = 10;
+        LoadSevenHeroAnimations();
+        LoadSevenHealEffects();
+        LoadSevenEnemyHitEffects();
         foreach (var slash in sevenSlashTimings) slash.Load();
         BuildSevenSurfaceRooms();
-        PrepareSpikes();
         if (!SceneManager.GetSceneByName("LowerPassage").isLoaded)
             SceneManager.LoadSceneAsync("LowerPassage", LoadSceneMode.Additive);
         OpenSevenRoom(1);
         VisualSeven();
         PresentSeven();
-        if (sevenTesting) StartCoroutine(VerifySeven());
+        if (verifyWhitebox) StartCoroutine(VerifySevenWhiteboxFlow());
+        else if (verifyR07) StartCoroutine(VerifyR07Seven());
+        else if (sevenTesting) StartCoroutine(VerifySeven());
 #if UNITY_EDITOR
         else if (previewStage >= 1 && previewStage <= SevenMapCatalog.StageCount)
             StartCoroutine(PlaySevenMapPreview(previewStage));
@@ -77,6 +100,7 @@ public partial class KnightLevel
         if (stage == 1) yield break;
         sevenHasKey = sevenDoorOpen = stage == SevenMapCatalog.StageCount;
         OpenSevenRoom(stage);
+        StartSevenStageIntro();
     }
 #endif
 
@@ -87,33 +111,40 @@ public partial class KnightLevel
             var e = enemy.foe;
             e.x = e.home;
             e.y = enemy.homeY;
+            e.maxHP = SevenEnemyMaxHealth(e);
             e.hp = cleared ? 0 : e.maxHP;
             enemy.health.Reset(e.hp);
             e.face = -1;
-            e.state = e.bossCycle = 0;
+            e.state = 0;
             e.t = 0;
             e.ramHit = enemy.shooting = false;
             e.warning.gameObject.SetActive(false);
             e.root.gameObject.SetActive(!cleared);
-            if (!cleared) e.anim.Play("Idle", 0, 0);
+            if (e.exitGuard) ResetR07(e);
+            else if (!cleared) e.anim?.Play("Idle", 0, 0);
         }
     }
 
     void PlaceSevenPlayer(float px, float py)
     {
+        ClearR07PlayerReaction();
         x = px;
         y = py;
-        vy = inv = buffer = coyote = sevenParryCooldown = sevenDodgeCooldown = sevenDodgeCarry = 0;
+        vy = inv = buffer = coyote = sevenParryCooldown = sevenDodgeCooldown = 0;
         roll = sevenParry = -1;
         ClearSevenSlashEffects();
+        ClearSevenHealEffects();
+        ClearSevenEnemyHitEffects();
         CancelSevenSlash();
         face = 1;
         grounded = true;
         sevenDeathAge = sevenRestartRemaining = 0;
         sevenHurtRemaining = 0;
         sevenCleaveShakeRemaining = 0;
+        sevenParryFeedbackAge = -1;
         sevenLow = sevenSlide = sevenCrouchHeld = sevenParryPressed = sevenDeathArmed = sevenUsePressed = false;
         sevenDoorEnterPressed = false;
+        ResetSevenHeroPose();
         SyncPresentation();
         ResetSevenCamera();
     }
@@ -122,17 +153,15 @@ public partial class KnightLevel
     {
         ClearSevenShots();
         ClearCoinBursts();
+        ResetSevenOutskirtsScene();
         sevenBacktracking = travel != SevenPortalTravel.Forward;
         sevenStage = number;
+        sevenStageTitleTime = sevenDirectionCueTime = 0;
         inLower = number >= 6;
         sevenMessageTime = sevenHitStop = sevenShakeRemaining = 0;
-        if (number == 2)
-        {
-            spikeTime = 0;
-            spikeHitCycle = -1;
-        }
         ShowSevenRoom();
-        ResetSevenActors(SevenCurrent, sevenBacktracking || number == 6 && sevenSaved);
+        ResetSevenWhiteboxRoom(SevenCurrent);
+        ResetSevenActors(SevenCurrent, (sevenClearedRooms & (1 << number)) != 0 || number == 6 && sevenSaved);
         sevenPlayerHealth.Reset(hp);
         bossEngaged = false;
         if (number == 6 && !sevenSaved)
@@ -179,22 +208,24 @@ public partial class KnightLevel
             return;
         }
 
-        if (SevenGlitchesIntoPlay)
+        if (!SevenNewGameTransitionActive && SevenGlitchesIntoPlay)
         {
             BeginSevenScreenGlitch(() => BeginSeven(false));
             return;
         }
+        StopSevenStageMusic();
         started = true;
         sevenCutTime = 0;
         sevenHasKey = sevenDoorOpen = sevenSaved = sevenComplete = sevenCompletionWriteFailed = false;
         sevenCheckpoint = null;
         sevenGel = 1;
-        sevenEvidence = sevenLessons = 0;
+        sevenEvidence = sevenLessons = sevenWhiteboxSeen = sevenClearedRooms = 0;
         RestoreSevenMapPickups(null);
         RestoreSevenCoins(0);
         hp = tuning.playerHP;
         OpenSevenRoom(1);
         SetSevenScreen(SevenScreen.Play);
+        StartSevenOutskirtsScene();
         if (!SaveSevenCheckpoint(SevenCheckpoint.Entrance, sevenGel))
         {
             sevenCheckpoint = MakeSevenSnapshot(SevenCheckpoint.Entrance, sevenGel);
@@ -204,16 +235,16 @@ public partial class KnightLevel
 
     void RetrySeven()
     {
-        int evidence = sevenEvidence, lessons = sevenLessons, collected = sevenCoinMask;
+        int seen = sevenWhiteboxSeen, lessons = sevenLessons, collected = sevenCoinMask;
         string[] placedCoins = sevenMapPickups.Where(key => key.StartsWith(MapCoinPrefix, StringComparison.Ordinal)).ToArray();
         LoadSevenSnapshot(sevenCheckpoint ?? MakeSevenSnapshot(SevenCheckpoint.Entrance, 1), false);
         hp = tuning.playerHP;
-        sevenEvidence |= evidence;
+        sevenWhiteboxSeen |= seen;
         sevenLessons |= lessons;
         sevenMapPickups.UnionWith(placedCoins);
         RestoreSevenCoins(sevenCoinMask | collected);
-        sevenDirty = sevenEvidence != sevenCheckpoint.evidence || sevenLessons != sevenCheckpoint.lessons ||
-            sevenCoinMask != sevenCheckpoint.coinMask || !sevenMapPickups.SetEquals(sevenCheckpoint.mapPickups ?? Array.Empty<string>());
+        sevenDirty = sevenLessons != sevenCheckpoint.lessons || sevenCoinMask != sevenCheckpoint.coinMask ||
+            !sevenMapPickups.SetEquals(sevenCheckpoint.mapPickups ?? Array.Empty<string>());
         SevenMessage("已回到 " + SevenSnapshotLabel(sevenCheckpoint) + "。");
     }
 
@@ -224,7 +255,8 @@ public partial class KnightLevel
         bool enterDoorPressed = Input.GetKeyDown(KeyCode.W) || (doorUp && !sevenDoorUpHeld);
         sevenDoorUpHeld = doorUp;
         PrepareSevenUnderground();
-        if (StepSevenScreenGlitch(Mathf.Min(Time.unscaledDeltaTime, .05f)))
+        if (StepSevenNewGameTransition(Time.unscaledDeltaTime) ||
+            StepSevenScreenGlitch(Mathf.Min(Time.unscaledDeltaTime, .05f)))
         {
             UpdateSevenMusic();
             UpdateSevenHud();
@@ -262,17 +294,19 @@ public partial class KnightLevel
             sevenDoorEnterPressed |= enterDoorPressed;
             sevenUsePressed |= Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(SevenPadGel);
         }
-        if (started && !paused && (hp > 0 || sevenHitStop > 0 || sevenShakeRemaining > 0 || sevenSlashEffects.Count > 0))
+        if (started && !paused && (hp > 0 || sevenHitStop > 0 || sevenShakeRemaining > 0 || r07ShakeRemaining > 0 ||
+            sevenSlashEffects.Count > 0 || sevenEnemyHitEffects.Count > 0))
         {
             accumulator += Mathf.Min(Time.deltaTime, .1f);
             while (accumulator >= SevenStep && !paused)
             {
                 accumulator -= SevenStep;
-                bool frozen = sevenHitStop > 0;
-                if (!frozen && hp > 0 && sevenCutTime == 0 && sevenUsePressed) UseSevenGel();
+                bool holdsInput = sevenHitStop > 0 || SevenParryHoldsInput;
+                if (!holdsInput && !SevenOutskirtsControlLocked && !SevenWhiteboxInputLocked && hp > 0 && sevenCutTime == 0 && sevenUsePressed)
+                    UseSevenGel();
                 StepSeven(SevenStep, inputMove, sevenCrouchHeld, jumpPressed, jumpHeld,
                     rollPressed, sevenParryPressed, interactPressed, sevenDoorEnterPressed);
-                if (!frozen)
+                if (!holdsInput)
                     jumpPressed = rollPressed = interactPressed =
                         sevenParryPressed = sevenDoorEnterPressed = sevenUsePressed = false;
             }
@@ -294,7 +328,11 @@ public partial class KnightLevel
             RetrySeven();
             return true;
         }
-        if (sevenDeathArmed && pressed) sevenRestartRemaining = SevenRestartDelay;
+        if (sevenDeathArmed && pressed)
+        {
+            SevenSound(SevenTone.Accept);
+            sevenRestartRemaining = SevenRestartDelay;
+        }
         return false;
     }
 
@@ -308,14 +346,38 @@ public partial class KnightLevel
     void StepSeven(float dt, float move, bool crouch, bool jump, bool held, bool dodge, bool parry, bool interact,
         bool enterDoor)
     {
-        if (!started || paused) return;
+        if (!started || paused || sevenOutskirtsLessonOpen) return;
+        if (SevenOutskirtsIntroPlaying)
+        {
+            TickSevenOutskirtsScene(dt);
+            return;
+        }
+        if (TryOpenSevenOutskirtsLesson() || TickSevenWhiteboxScript(dt, interact)) return;
+        sevenStageTitleTime = Mathf.Max(0, sevenStageTitleTime - dt);
+        sevenDirectionCueTime = Mathf.Max(0, sevenDirectionCueTime - dt);
+        // Camera timing uses the regular tick. Sprite playback shares the slowed world tick.
+        float slowedDt = dt * SevenParryWorldRate;
+        float worldDt = sevenHitStop > 0 ? 0 : slowedDt;
+        bool holdsInput = SevenParryHoldsInput;
+        bool bossReactionLocked = R07ControlLocked;
+        if (bossReactionLocked)
+        {
+            jumpPressed = rollPressed = interactPressed = sevenParryPressed = sevenDoorEnterPressed = sevenUsePressed = false;
+            sevenSlashInputs.Clear();
+        }
+        TickSevenParryFeedback(dt, worldDt);
+        TickSevenEnemyHitEffects(slowedDt);
         sevenShakeRemaining = Mathf.Max(0, sevenShakeRemaining - dt);
         sevenCleaveShakeRemaining = Mathf.Max(0, sevenCleaveShakeRemaining - dt);
+        r07ShakeRemaining = Mathf.Max(0, r07ShakeRemaining - dt);
         if (sevenHitStop > 0)
         {
             sevenHitStop = sevenHitStop <= dt + .0001f ? 0 : sevenHitStop - dt;
+            if (sevenHitStop == 0) r07CannonHitFlash = false;
             return;
         }
+        if (holdsInput || bossReactionLocked) jump = dodge = parry = interact = enterDoor = false;
+        dt = worldDt;
         if (hp <= 0)
         {
             TickSevenSlashEffects(dt);
@@ -335,36 +397,31 @@ public partial class KnightLevel
         }
 
         TickCoinBursts(dt);
+        TickSevenHealEffects(dt);
         sevenHurtRemaining = Mathf.Max(0, sevenHurtRemaining - dt);
         sevenMessageTime = Mathf.Max(0, sevenMessageTime - dt);
         inv = Mathf.Max(0, inv - dt);
         previousX = x;
         previousY = y;
-        if (sevenStage == 6 && lift.gameObject.activeSelf) TickLift(dt);
+        if (sevenStage == 6 && lift.gameObject.activeSelf && !sevenSaved && SevenClear() &&
+            (liftTime > 0 || x >= lift.transform.position.x - 2.15f))
+            TickLift(dt);
         TickSevenMapLifts(SevenCurrent, dt);
-        if (parry && TrySevenTutorialParry()) jump = dodge = parry = false;
+        if (parry && TrySevenTutorialParry()) return;
         bool slashStarted = MoveSeven(dt, move, crouch, jump, held, dodge, parry);
         TickSevenSlashEffects(dt);
         TrackSevenLesson(jump, dodge);
         if (Mathf.Abs(x - previousX) > .01f || Mathf.Abs(y - previousY) > .01f || slashStarted || parry) sevenDirty = true;
         if (y < SevenCurrent.fallBaseY - 5)
         {
-            if (sevenStage == 2)
-            {
-                PlaceSevenPlayer(sevenBacktracking ? 13.9f : 9.1f, sevenBacktracking ? 0 : 1.25f);
-                SevenMessage("回到缺口旁。按住跳躍鍵再試一次。");
-            }
-            else
-            {
-                hp = 0;
-                CancelSevenSlash();
-            }
+            hp = 0;
+            CancelSevenSlash();
             return;
         }
-        if (sevenStage == 2) TickSpikes(dt);
         TickSevenMapTraps(dt);
         TickSevenCombat(dt);
-        if (hp <= 0 || sevenHitStop > 0) return;
+        if (hp <= 0 || sevenHitStop > 0 || sevenParryFeedbackAge == 0 ||
+            SevenWhiteboxInputLocked || bossReactionLocked || R07ControlLocked) return;
         CollectCoins();
         CollectSevenMapGels();
         if (enteringOpenDoor && AtSevenUndergroundDoor())
@@ -374,15 +431,19 @@ public partial class KnightLevel
             return;
         }
         if (interact) InteractSeven();
+        if (SevenWhiteboxInputLocked) return;
+        if (sevenStage == 6 && !sevenSaved && !sevenBossSaveAttempted && NearbySevenMapSavePoint() == sevenBossSave &&
+            sevenBossSave != null)
+            SaveSevenBossApproach(sevenBossSave);
         TickSevenWorldPrompts(dt);
         CheckSevenPortals();
     }
 
-    void BeginSevenImpact()
+    void BeginSevenImpact(bool playerHurt = true)
     {
-        sevenHitStop = SevenHitStopDuration;
+        sevenHitStop = playerHurt ? SevenPlayerHitStopDuration : SevenHitStopDuration;
         sevenDirty = true;
-        SevenSound(SevenTone.Hit);
+        if (playerHurt) SevenSound(SevenTone.Hit);
         sevenShakeRemaining = SevenShakeDuration;
         previousX = x;
         previousY = y;
@@ -391,6 +452,17 @@ public partial class KnightLevel
     bool MoveSeven(float dt, float move, bool crouch, bool jump, bool held, bool dodge, bool parry)
     {
         var room = SevenCurrent;
+        bool knocked = R07KnockbackActive;
+        bool recovering = r07WallRecovery != R07WallRecovery.None;
+        bool reactionLocked = knocked || R07ControlLocked;
+        if (reactionLocked)
+        {
+            move = 0;
+            jump = dodge = parry = crouch = false;
+            held = true;
+            if (knocked) sevenHurtRemaining = Mathf.Max(sevenHurtRemaining, .08f);
+        }
+        bool wasGrounded = grounded, wasLow = sevenLow;
         int requestedFace = Mathf.Abs(move) > .05f ? (move > 0 ? 1 : -1) : face;
         if (roll < 0) face = requestedFace;
         sevenParryCooldown = Mathf.Max(0, sevenParryCooldown - dt);
@@ -398,7 +470,7 @@ public partial class KnightLevel
         bool underTunnel = SevenUnderTunnel(room);
         bool wantsSlide = grounded && (crouch || underTunnel);
         buffer = jump ? .14f : Mathf.Max(0, buffer - dt);
-        coyote = grounded ? .12f : Mathf.Max(0, coyote - dt);
+        if (grounded) coyote = SevenCoyoteDuration;
 
         if (buffer > 0 && coyote > 0 && !underTunnel)
         {
@@ -407,10 +479,12 @@ public partial class KnightLevel
             CancelSevenSlash(keepFreshInput: true, keepCombo: true);
             sevenHurtRemaining = 0;
             vy = jumpSpeed;
+            sevenHeroJumpAt = clock;
             grounded = false;
             coyote = buffer = 0;
             Debug.Log("SEVEN_JUMP stage=" + sevenStage);
         }
+        else if (!grounded) coyote = Mathf.Max(0, coyote - dt);
 
         bool startedDodge = false;
         if (dodge && sevenParry < 0)
@@ -425,7 +499,7 @@ public partial class KnightLevel
                 CancelSevenSlash(keepCombo: true);
                 sevenHurtRemaining = 0;
                 roll = 0;
-                sevenDodgeCarry = 0;
+                sevenPipeSlideRecoveryAt = -1;
                 sevenSlide = grounded && wantsSlide;
                 sevenDodgeCooldown = .6f;
                 startedDodge = true;
@@ -439,21 +513,44 @@ public partial class KnightLevel
             sevenParry = 0;
             sevenParryCooldown = .54f;
         }
-        if (sevenParry >= 0 || startedDodge && combo == 0) sevenSlashInputs.Clear();
-        bool slashStarted = !startedDodge && sevenParry < 0 && sevenHurtRemaining <= 0 && TryStartSevenSlash(requestedFace);
+        // Keep a counterattack buffered through a successful parry's hit stop and recovery.
+        if (sevenParry >= 0 && sevenParryFeedbackAge < 0 || startedDodge && combo == 0) sevenSlashInputs.Clear();
+        bool slashStarted = !reactionLocked && !startedDodge && sevenParry < 0 &&
+            sevenHurtRemaining <= 0 && TryStartSevenSlash(requestedFace);
 
         sevenLow = grounded && (wantsSlide || sevenSlide);
-        float walkSpeed = move * speed * (sevenLow ? .5f : 1);
-        float carryWeight = Mathf.Clamp01((sevenDodgeCarry - dt * .5f) / SevenDodgeCancelCarry);
-        float dx = roll >= 0 ? face * tuning.dodgeSpeed :
-            Mathf.Lerp(walkSpeed, sevenCarryFacing * tuning.dodgeSpeed, carryWeight);
-        sevenDodgeCarry = Mathf.Max(0, sevenDodgeCarry - dt);
-        float minX = sevenStage == 6 ? sevenLiftExitX - 12.4f : sevenStage == 7 ? 118.5f : -1.5f;
-        if (room.entryX != room.defaultEntryX) minX = Mathf.Min(minX, room.entryX - .25f);
+        float travel = move * speed * (sevenLow ? .5f : 1f) * dt;
+        sevenDodgeFrom = sevenDodgeTo = -1;
+        sevenDodgeStepExtends = sevenDodgeStepSlide = false;
+        if (roll >= 0)
+        {
+            sevenDodgeStepSlide = sevenSlide;
+            sevenDodgeStepExtends = sevenStage == 1 && crouch && sevenSlide && underTunnel;
+            sevenDodgeFrom = roll;
+            float next = roll + dt * SevenDodgePlaybackSpeed;
+            sevenDodgeTo = !sevenDodgeStepExtends && next >= tuning.dodgeDuration - .0001f
+                ? Mathf.Max(roll, tuning.dodgeDuration) : next;
+            float startProgress = SevenDodgeTravelProgress(sevenDodgeFrom);
+            float endProgress = SevenDodgeTravelProgress(sevenDodgeTo);
+            travel = face * tuning.dodgeSpeed * tuning.dodgeDuration * (endProgress - startProgress);
+            if (grounded && startProgress == 0 && endProgress > 0)
+                BeginSevenHeroDodgeLaunch();
+        }
+        else if (SevenPipeSlideRecoveryPhase >= 0)
+            travel = 0;
+        if (knocked) travel = R07KnockbackTravel(dt);
+
+        float minX = sevenStage == 6 ? room.entryX : sevenStage == 7 ? 118.5f : room.entryX - .25f;
+        if (sevenStage == 1 || room.entryX != room.defaultEntryX) minX = Mathf.Min(minX, room.entryX - .25f);
         if (room.key != null) minX = Mathf.Min(minX, room.key.position.x);
         if (sevenStage == 6 && sevenSaved && x >= sevenLiftExitX + .35f) minX = sevenLiftExitX + .35f;
-        x = Mathf.Clamp(x + dx * dt, minX, room.lastX);
+        x = Mathf.Clamp(x + travel, minX, room.lastX);
         BlockSevenMapObstacles(room);
+        if (sevenStage == 4 && room.ramDoorPanel.gameObject.activeSelf)
+            x = Mathf.Min(x, room.ramDoorBounds.xMin - tuning.playerHalfWidth);
+        if (sevenStage == 6 && lift.gameObject.activeSelf && !sevenSaved && !SevenClear())
+            x = Mathf.Min(x, lift.transform.position.x - 2.15f);
+        if (sevenStage == 7 && bossEngaged && !SevenClear()) x = Mathf.Max(x, SevenBossBarrierX);
         if (!sevenLow)
             foreach (Rect tunnel in room.tunnels)
             {
@@ -484,40 +581,72 @@ public partial class KnightLevel
             foreach (var platform in room.lifts) LandSeven(platform.Surface, oldY);
             if (sevenStage == 6 && lift.gameObject.activeSelf) LandSeven(lift.GetComponent<WhiteboxPlatform>().Surface, oldY);
         }
+        if (grounded && !wasGrounded)
+        {
+            sevenHeroJumpAt = -1;
+            sevenHeroLandedAt = clock;
+        }
         if (sevenStage == 6 && !liftCrossed && x >= sevenLiftExitX && y >= sevenUpperY - .05f)
         {
             liftCrossed = true;
             Debug.Log("SEVEN_LIFT_CROSSED");
         }
-        if (roll >= 0 && (roll += dt) >= tuning.dodgeDuration) { roll = -1; sevenSlide = false; }
-        sevenLow = grounded && (crouch || sevenSlide || SevenUnderTunnel(room));
-        if (sevenParry >= 0 && (sevenParry += dt) > .32f) sevenParry = -1;
+        bool stillUnderTunnel = (grounded || sevenStage == 1 && sevenSlide) && SevenUnderTunnel(room);
+        // The long tutorial pipe carries an initiated slide while the player holds crouch.
+        bool carryPipeSlide = sevenStage == 1 && crouch && sevenSlide &&
+            stillUnderTunnel && Mathf.Abs(x - previousX) > .005f;
+        if (roll >= 0)
+        {
+            roll = sevenDodgeTo;
+            bool finishedExtendedSlide = sevenDodgeStepExtends && !carryPipeSlide &&
+                roll >= SevenDodgeBlueEnd * tuning.dodgeDuration;
+            if (finishedExtendedSlide || roll >= tuning.dodgeDuration && !carryPipeSlide)
+            {
+                if (finishedExtendedSlide) sevenPipeSlideRecoveryAt = clock;
+                roll = -1;
+                sevenSlide = false;
+            }
+        }
+        sevenLow = grounded && (crouch || sevenSlide) || stillUnderTunnel;
+        if (sevenLow != wasLow)
+        {
+            sevenHeroCrouchAt = sevenLow ? clock : -1;
+            sevenHeroCrouchReleaseAt = !sevenLow && grounded ? clock : -1;
+        }
+        if (sevenParry >= 0 && (sevenParry += dt) > SevenParryDuration) sevenParry = -1;
+        if (knocked) FinishR07Knockback();
+        if (recovering) TickR07WallRecovery(dt);
+        FinishR07AxeLaunch();
         AdvanceSevenSlash(dt);
         return slashStarted;
     }
 
     void CancelSevenDodge()
     {
+        sevenPipeSlideRecoveryAt = -1;
         if (roll < 0) return;
-        // Only the outgoing horizontal speed blends out. The dodge pose and i-frames end here.
-        sevenDodgeCarry = Mathf.Min(SevenDodgeCancelCarry, Mathf.Max(0, tuning.dodgeDuration - roll));
-        sevenCarryFacing = face;
         roll = -1;
         sevenSlide = false;
+        sevenDodgeFrom = sevenDodgeTo = -1;
     }
 
     bool SevenUnderTunnel(SevenRoom room)
     {
+        float standingHead = y + tuning.playerBodyBottom + tuning.playerBodyHeight;
         foreach (Rect tunnel in room.tunnels)
-            if (y + SevenLowHeight < tunnel.yMin && x + tuning.playerHalfWidth > tunnel.xMin + .005f &&
+            if (y + SevenLowHeight < tunnel.yMin && (sevenStage != 1 || standingHead > tunnel.yMin) &&
+                x + tuning.playerHalfWidth > tunnel.xMin + .005f &&
                 x - tuning.playerHalfWidth < tunnel.xMax - .005f)
                 return true;
         return false;
     }
 
+    const float SevenFloorSupportMargin = .18f;
+
     void LandSeven(Platform floor, float oldY)
     {
-        if (x < floor.left - .18f || x > floor.right + .18f || oldY < floor.top - .031f || y > floor.top) return;
+        if (x < floor.left - SevenFloorSupportMargin || x > floor.right + SevenFloorSupportMargin ||
+            oldY < floor.top - .031f || y > floor.top) return;
         y = floor.top;
         vy = 0;
         grounded = true;
@@ -535,46 +664,59 @@ public partial class KnightLevel
 
     bool SevenExitOpen()
     {
-        if (sevenComplete || sevenStage == 2 && sevenHasKey && !sevenBacktracking) return false;
-        return SevenClear() && (sevenStage != 6 || sevenBossSave == null || sevenSaved);
+        if (sevenComplete) return false;
+        return SevenClear() && (sevenStage != 4 || !SevenCurrent.ramDoorPanel.gameObject.activeSelf) && (sevenStage != 6 || sevenBossSave == null || sevenSaved);
     }
 
-    bool CanPickUpSevenKey()
+    bool AtSevenArchiveDesk()
     {
-        if (SevenCurrent.key == null || sevenHasKey) return false;
+        if (SevenCurrent.key == null) return false;
         Vector3 key = SevenCurrent.key.position;
         return NearSeven(key.x, key.y - SevenMapCatalog.KeyPickupOffset, 1.55f);
     }
+
+    bool CanPickUpSevenKey() => !sevenHasKey && AtSevenArchiveDesk();
 
     bool AtSevenUndergroundDoor() => sevenStage == 2 && !sevenComplete &&
         TouchesSevenPortal(SevenCurrent.doorPosition.x, SevenCurrent.doorPosition.y, SevenUndergroundDoorHalfWidth);
 
     void InteractSeven()
     {
-        if (CanPickUpSevenKey())
+        if (AtSevenArchiveDesk())
         {
-            sevenHasKey = true;
-            sevenBacktracking = true;
-            sevenEvidence |= SevenArchive;
-            sevenDirty = true;
-            SevenSound(SevenTone.Accept);
-            SevenMessage("已取得鑰匙及離線紀錄匣。沿原路往左穿過傳送門。");
-            Debug.Log("SEVEN_KEY_PICKED");
+            if (CanPickUpSevenKey())
+            {
+                sevenHasKey = true;
+                sevenBacktracking = true;
+                sevenDirectionCueTime = SevenDirectionCueDuration;
+                sevenEvidence |= SevenArchive;
+                sevenDirty = true;
+                SevenSound(SevenTone.WorldCue);
+                SevenMessage("已取得鑰匙及離線紀錄匣。沿原路往左穿過傳送門。");
+                Debug.Log("SEVEN_KEY_PICKED");
+            }
+            OpenSevenBriefing(SevenBriefing.Archive);
             return;
         }
         if (!sevenDoorOpen && AtSevenUndergroundDoor())
         {
             if (!sevenHasKey)
             {
-                sevenDoorNeedsKey = true;
+                OpenSevenBriefing(SevenBriefing.LockedDoor);
                 return;
             }
             sevenDoorOpen = true;
             PlaySevenUndergroundDoorOpening();
             sevenDirty = true;
-            SevenSound(SevenTone.Accept);
+            SevenSound(SevenTone.WorldCue);
             SevenMessage("地下門已解鎖。");
             Debug.Log("SEVEN_DOOR_UNLOCKED");
+            return;
+        }
+        if (AtSevenRammerReset())
+        {
+            ResetSevenActors(SevenCurrent, false);
+            SevenMessage("已重置引撞。站在怪物與 D2 之間。");
             return;
         }
         var point = NearbySevenMapSavePoint();
@@ -588,57 +730,66 @@ public partial class KnightLevel
             }
             PlaySevenMapSave(point);
             hp = tuning.playerHP;
-            SevenSound(SevenTone.Accept);
+            SevenSound(SevenTone.WorldCue);
             sevenMessageTime = 0;
             return;
         }
-        if (!sevenSaved)
-        {
-            if (!SaveSevenCheckpoint(SevenCheckpoint.BossDoor, sevenGel))
-            {
-                SevenMessage("存檔失敗。按 F 重試。");
-                return;
-            }
-            sevenSaved = true;
-            PlaySevenMapSave(point);
-            hp = tuning.playerHP;
-            SevenSound(SevenTone.Accept);
-            sevenMessageTime = 0;
-            Debug.Log("SEVEN_BOSS_CHECKPOINT");
-        }
+        if (!sevenSaved) SaveSevenBossApproach(point);
     }
 
-    bool TouchesSevenPortal(float px, float py, float halfWidth = SevenPortalHalfWidth)
+    void SaveSevenBossApproach(SevenMapSavePoint point)
     {
-        return PlayerBody().Overlaps(new Rect(px - halfWidth, py, halfWidth * 2, SevenPortalHeight));
+        sevenBossSaveAttempted = true;
+        if (!SaveSevenCheckpoint(SevenCheckpoint.BossDoor, sevenGel))
+        {
+            SevenMessage("存檔失敗。按 F 重試。", SevenNotice.Warning);
+            return;
+        }
+        sevenSaved = true;
+        PlaySevenMapSave(point);
+        hp = tuning.playerHP;
+        SevenSound(SevenTone.WorldCue);
+        SevenMessage("Boss 門前已保存。", SevenNotice.Saved);
+        Debug.Log("SEVEN_BOSS_CHECKPOINT");
+    }
+
+    bool TouchesSevenPortal(float px, float py, float halfWidth = SevenPortalHalfWidth,
+        float height = SevenPortalHeight)
+    {
+        return PlayerBody().Overlaps(new Rect(px - halfWidth, py, halfWidth * 2, height));
     }
 
     void CheckSevenPortals()
     {
         if (sevenComplete) return;
         var room = SevenCurrent;
+        if (sevenStage >= 2 && sevenStage <= 6 && room.hasExit && SevenExitOpen())
+            sevenClearedRooms |= 1 << sevenStage;
         if (SevenLeftPortalOpen && TouchesSevenPortal(room.entryX, room.startY))
         {
-            BeginSevenCut(sevenStage - 1, sevenStage - 1 == SevenReturnFirst ? "帶鑰匙返回地下門" : "沿原路返回",
+            BeginSevenCut(sevenStage - 1, sevenStage - 1 == SevenReturnFirst && sevenHasKey ? "帶鑰匙返回地下門" : "沿原路返回",
                 SevenPortalTravel.ReturnLeft);
             return;
         }
-        if (!room.hasExit || !TouchesSevenPortal(room.portalX, room.portalY) || !SevenExitOpen()) return;
+        float exitHeight = sevenStage == 4 ? SevenMapCatalog.RamDoorHeight : SevenPortalHeight;
+        if (!room.hasExit || !TouchesSevenPortal(room.portalX, room.portalY, height: exitHeight) || !SevenExitOpen()) return;
         if (sevenStage == 7)
         {
-            sevenComplete = true;
-            sevenEvidence |= SevenFootage | SevenSample;
-            sevenCompletionWriteFailed = !SaveSevenCheckpoint(SevenCheckpoint.Complete, sevenGel);
-            BeginSevenCut(2, "Boss 已擊敗 · 返回地下門");
+            sevenEndingRemaining = SevenEndingDuration;
+            ClearSevenBufferedActions();
+            CancelSevenSlash();
         }
         else BeginSevenCut(sevenStage + 1, "", sevenBacktracking ? SevenPortalTravel.ReturnRight : SevenPortalTravel.Forward);
     }
 
-    void BeginSevenCut(int next, string arrival, SevenPortalTravel travel = SevenPortalTravel.Forward)
+    void BeginSevenCut(int next, string arrival, SevenPortalTravel travel = SevenPortalTravel.Forward,
+        bool chapterPanel = false)
     {
         sevenDestination = next;
         sevenArrival = arrival;
         sevenTravel = travel;
+        sevenCutChapterPanel = chapterPanel;
+        sevenStageTitleTime = sevenDirectionCueTime = 0;
         sevenCutTime = .001f;
         sevenCutSwapped = false;
         QueueSevenGlitchCapture();
@@ -652,9 +803,17 @@ public partial class KnightLevel
         {
             sevenCutSwapped = true;
             OpenSevenRoom(sevenDestination, sevenTravel);
+            if (SevenBossEntrancePending)
+                PlaceSevenPlayer(SevenBossIntroStopX, SevenCurrent.startY);
         }
         if (sevenCutTime < SevenCutLength) return;
         sevenCutTime = 0;
+        if (!sevenComplete)
+        {
+            if (sevenStage == 7 && !SevenClear()) StartSevenBossIntro();
+            else if (!sevenCutChapterPanel) StartSevenStageIntro();
+            else sevenDirectionCueTime = SevenDirectionCueDuration;
+        }
         if (sevenComplete)
         {
             SevenMessage("Demo 完成。你已回到第二關的地下門。");
@@ -662,19 +821,23 @@ public partial class KnightLevel
         }
         else if (sevenStage == 2 && sevenHasKey)
             SevenMessage(sevenBacktracking ? "沿原路往左，前往地下門。" : "帶著鑰匙前往地下門。");
-        else if (sevenStage == 2 && !SaveSevenCheckpoint(SevenCheckpoint.TutorialLanding, sevenGel))
-            SevenMessage("入口自動存檔失敗。");
-        else if (sevenStage == 6 && sevenCheckpoint.checkpoint < SevenCheckpoint.Underground)
-        {
-            int supplies = Mathf.Min(SevenMaximumGel, sevenGel + 1);
-            if (SaveSevenCheckpoint(SevenCheckpoint.Underground, supplies))
-            {
-                sevenGel = supplies;
-                hp = tuning.playerHP;
-                SevenMessage("地下安全區已存檔 · 已補充凝膠", SevenNotice.Saved);
-            }
-            else SevenMessage("地下安全區自動存檔失敗。");
-        }
+    }
+
+    void StartSevenStageIntro()
+    {
+        sevenStageTitleTime = SevenStageTitleDuration;
+        sevenDirectionCueTime = SevenDirectionCueDuration;
+    }
+
+    int SevenRouteDirection()
+    {
+        if (sevenComplete) return 0;
+        var room = SevenCurrent;
+        if (sevenStage == SevenReturnFirst && sevenHasKey)
+            return AtSevenUndergroundDoor() ? 0 : Math.Sign(room.doorPosition.x - x);
+        if (SevenLeftPortalOpen && sevenHasKey) return -1;
+        if (room.hasExit) return Math.Sign(room.portalX - x);
+        return room.key != null && !sevenHasKey && !CanPickUpSevenKey() ? Math.Sign(room.key.position.x - x) : 0;
     }
 
     void SevenMessage(string text, SevenNotice notice = SevenNotice.Info)

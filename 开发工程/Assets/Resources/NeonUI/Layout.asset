@@ -16,9 +16,6 @@ MonoBehaviour:
   - id: hud.player
     offset: {x: 0, y: -1}
     scale: {x: 1, y: 1}
-  - id: hud.coins
-    offset: {x: 89, y: -100}
-    scale: {x: 1, y: 1}
   - id: hud.boss
     offset: {x: -123, y: 605}
     scale: {x: 1, y: 1}
@@ -28,12 +25,15 @@ MonoBehaviour:
   - id: hud.notice
     offset: {x: 957, y: -522}
     scale: {x: 0.8942308, y: 1.0943396}
-  - id: hud.inputs
-    offset: {x: -505, y: -592}
-    scale: {x: 0.7803738, y: 0.8}
   - id: hud.interact
     offset: {x: -6, y: -418}
     scale: {x: 1, y: 1}
   - id: hud.cue.
     offset: {x: -10, y: -24}
+    scale: {x: 1, y: 1}
+  - id: title.logo
+    offset: {x: -10, y: -19}
+    scale: {x: 1, y: 1}
+  - id: title.prompt
+    offset: {x: -5, y: -7}
     scale: {x: 1, y: 1}

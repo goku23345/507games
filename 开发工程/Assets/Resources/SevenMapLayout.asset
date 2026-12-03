@@ -12,125 +12,35 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bc73721fdae3468ead0670a052274ec8, type: 3}
   m_Name: SevenMapLayout
   m_EditorClassIdentifier: Assembly-CSharp::SevenMapLayout
-  placements:
-  - stage: 2
-    id: step-low
-    position: {x: 11.75, y: 2.2}
-    size: {x: 1.8999996, y: 0.44}
-    removed: 0
-  - stage: 2
-    id: coin-5
-    position: {x: 22.15, y: 0.85}
-    size: {x: 0.36, y: 0.36}
-    removed: 0
-  - stage: 2
-    id: ground-left
-    position: {x: 3.25, y: -0.25}
-    size: {x: 12, y: 0.44}
-    removed: 0
-  - stage: 3
-    id: melee
-    position: {x: 13.7, y: 0}
-    size: {x: 0.8, y: 2.1}
-    removed: 0
-  - stage: 5
-    id: coin-1
-    position: {x: 4.85, y: 0.85}
-    size: {x: 0.36, y: 0.36}
-    removed: 0
-  - stage: 1
-    id: entry
-    position: {x: -35.65, y: 9}
-    size: {x: 1.5, y: 2.7}
-    removed: 0
-  - stage: 1
-    id: ground
-    position: {x: -21.25, y: 9}
-    size: {x: 30, y: 0.44}
-    removed: 0
-  - stage: 1
-    id: exit
-    position: {x: 31.15, y: 7}
-    size: {x: 1.5, y: 2.7}
-    removed: 0
-  - stage: 6
-    id: ranged-ledge
-    position: {x: 129.25, y: -10.75}
-    size: {x: 4.399994, y: 0.44}
-    removed: 0
-  - stage: 6
-    id: ranged
-    position: {x: 134.7, y: -13.75}
-    size: {x: 0.8, y: 2.1}
-    removed: 0
-  - stage: 1
-    id: low-ceiling
-    position: {x: 5.75, y: 12.58}
-    size: {x: 5.2000003, y: 14}
-    removed: 0
-  - stage: 1
-    id: coin-1
-    position: {x: -13.75, y: 10.1}
-    size: {x: 0.36, y: 0.36}
-    removed: 0
-  - stage: 1
-    id: coin-2
-    position: {x: -10.25, y: 10.1}
-    size: {x: 0.36, y: 0.36}
-    removed: 0
-  - stage: 1
-    id: coin-3
-    position: {x: -6.3500004, y: 10.04}
-    size: {x: 0.36, y: 0.36}
-    removed: 0
-  - stage: 1
-    id: coin-4
-    position: {x: 5.7, y: 11.85}
-    size: {x: 0.36, y: 0.36}
-    removed: 0
+  placements: []
   additions:
-  - stage: 1
-    id: 7b53caf8fb7d45bc8de327432306f954
-    type: 11
-    position: {x: -3.25, y: 8.75}
-    size: {x: 6, y: 2}
-  - stage: 1
-    id: 5d1f0c0b10e34e6b9bedd80208ccd69d
-    type: 0
-    position: {x: 4.75, y: 10.75}
-    size: {x: 10, y: 0.44}
-  - stage: 1
-    id: 3a0f5a2ce8444b178ff74c8be5387189
-    type: 0
-    position: {x: 22.25, y: 7.25}
-    size: {x: 25, y: 0.44}
   - stage: 1
     id: a54ebc10072f4963b5a18ac1ec0a71f0
     type: 6
-    position: {x: 16, y: 9}
+    position: {x: 1.2, y: 9.59}
     size: {x: 0.36, y: 0.36}
   - stage: 1
     id: c5ac944efce94e109be76ce4cb88c17d
     type: 6
-    position: {x: 20.25, y: 9.75}
+    position: {x: 21.8, y: 9.88}
     size: {x: 0.36, y: 0.36}
   - stage: 1
     id: c8dc7dd1b2b24c0f9ebc621747c71e2f
     type: 6
-    position: {x: 21.75, y: 8.75}
+    position: {x: 24.4, y: 9.83}
     size: {x: 0.36, y: 0.36}
   - stage: 1
     id: b9c2b0472925443fb44ddea04e0dee2e
     type: 6
-    position: {x: 27.75, y: 9}
+    position: {x: 28.2, y: 9.88}
     size: {x: 0.36, y: 0.36}
   - stage: 1
     id: 2b3cc70845924a7fa5cb124fc32e5fdf
     type: 6
-    position: {x: 17.25, y: 9.75}
+    position: {x: 5.1, y: 9.57}
     size: {x: 0.36, y: 0.36}
   - stage: 1
     id: 4a5a6a828fda44e5bce46135b2136fe2
     type: 6
-    position: {x: 18.75, y: 10.25}
+    position: {x: 18.55, y: 10.02}
     size: {x: 0.36, y: 0.36}

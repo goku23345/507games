@@ -9,9 +9,12 @@ public partial class KnightLevel
         "screen.Main.button.設定", "screen.Main.button.離開遊戲"
     };
     static readonly string[] SevenMainOptionLabels = { "開始遊戲", "讀取存檔", "設置", "退出" };
+    static readonly SevenDifficulty[] SevenDifficultyOptions = { SevenDifficulty.Easy, SevenDifficulty.Hard, SevenDifficulty.Nightmare };
     const int SevenMainOptionFontSize = 46;
     const float SevenMainRowStart = .22f, SevenMainRowStagger = .10f, SevenMainRowDuration = .36f;
     const float SevenMainLogoEnd = .56f;
+    const float SevenMainMusicDownbeat = .12f, SevenMainMusicBeat = 60f / 180f;
+    const int SevenMainFlowerBeats = 16, SevenMainLogoBeats = 32;
 
     static readonly Rect[] SevenMainParticleRegions =
     {
@@ -42,18 +45,23 @@ public partial class KnightLevel
     readonly float[] sevenMainRowEmphasis = new float[SevenMainOptionIds.Length];
     readonly float[] sevenMainNextBurst = new float[SevenMainParticleRegions.Length];
     Texture2D sevenMainParticleAtlas;
-    float sevenMainAge;
+    float sevenMainAge, sevenDifficultyProgress;
     int sevenMainHoveredRow = -1;
-    bool sevenMainKeyboardFocus;
+    bool sevenMainKeyboardFocus, sevenChoosingDifficulty;
     Vector2 sevenMainPointer, sevenMainParallax;
     Vector2 SevenMainCharacterParallax => Vector2.Scale(sevenMainParallax, new Vector2(10, 6));
     Vector2 SevenMainFlowerParallax => Vector2.Scale(sevenMainParallax, new Vector2(4, 2.5f));
     bool SevenMainOptionsReady =>
+        !sevenChoosingDifficulty && sevenDifficultyProgress == 0 &&
         sevenMainAge >= SevenMainRowStart + (SevenMainOptionIds.Length - 1) * SevenMainRowStagger + SevenMainRowDuration;
+    bool SevenDifficultyOptionsReady => sevenChoosingDifficulty && sevenDifficultyProgress == 1;
+    bool SevenMainRowSelected(int row) => sevenMainKeyboardFocus ? row == sevenUiFocus : row == sevenMainHoveredRow;
 
     void ResetSevenMainMotion()
     {
         sevenMainAge = 0;
+        sevenDifficultyProgress = 0;
+        sevenChoosingDifficulty = false;
         sevenMainHoveredRow = -1;
         sevenMainKeyboardFocus = false;
         sevenMainPointer = new Vector2(-1, -1);
@@ -65,6 +73,28 @@ public partial class KnightLevel
     }
 
     static Rect SevenMainRowBox(int row) => SevenMainArtBox(1420, 567 + row * 99.18f, 488, 96);
+
+    static string SevenMainRowLabel(int row, bool difficulty) =>
+        difficulty ? SevenDifficultyLabel(SevenDifficultyOptions[row]) : SevenMainOptionLabels[row];
+
+    static string SevenMainRowId(int row, bool difficulty) =>
+        difficulty ? "screen.Main.difficulty." + SevenMainRowLabel(row, true) : SevenMainOptionIds[row];
+
+    void SetSevenDifficultyPicker(bool show)
+    {
+        sevenChoosingDifficulty = show;
+        sevenUiNextRow = sevenUiActiveRows = 0;
+        sevenUiFocus = show ? 1 : 0;
+        sevenUiSubmit = sevenMousePressed = sevenMainHoveredRow = -1;
+        sevenMainKeyboardFocus = true;
+    }
+
+    void StartSevenDifficulty(SevenDifficulty difficulty)
+    {
+        sevenDifficulty = difficulty;
+        sevenNewGameTransitionAge = 0;
+        ClearSevenInput();
+    }
 
     static float SevenMainCharacterEntrance(float time) => SevenTitleProgress(time, 0, .62f);
     static float SevenMainLogoEntrance(float time) => SevenTitleProgress(time, .08f, SevenMainLogoEnd);
@@ -82,10 +112,10 @@ public partial class KnightLevel
         return box;
     }
 
-    Rect SevenMainResolvedRow(int row)
+    Rect SevenMainResolvedRow(int row, bool difficulty = false)
     {
         Rect box = SevenMainRowBox(row);
-        return neonUiLayout == null ? box : neonUiLayout.Resolve(SevenMainOptionIds[row], box);
+        return neonUiLayout == null ? box : neonUiLayout.Resolve(SevenMainRowId(row, difficulty), box);
     }
 
     float SevenMainRowShift(int row)
@@ -96,17 +126,17 @@ public partial class KnightLevel
         return shift;
     }
 
-    static bool SevenMainCompactCursor(int row) => SevenMainOptionLabels[row].Length <= 2;
+    static bool SevenMainCompactCursor(string label) => label.Length <= 2;
 
-    static Rect SevenMainCursorBox(int row, float shift, float scale)
+    static Rect SevenMainCursorBox(int row, string label, float shift, float scale)
     {
-        if (SevenMainCompactCursor(row))
+        if (SevenMainCompactCursor(label))
         {
-            Rect label = SevenMainLabelBox(row, shift);
-            float textWidth = Mathf.RoundToInt(SevenMainOptionFontSize * scale) * SevenMainOptionLabels[row].Length;
+            Rect text = SevenMainLabelBox(row, shift);
+            float textWidth = Mathf.RoundToInt(SevenMainOptionFontSize * scale) * label.Length;
             const float padding = 50;
             float height = 59 * scale;
-            return new Rect(label.xMax - textWidth - padding, label.center.y - height * .5f,
+            return new Rect(text.xMax - textWidth - padding, text.center.y - height * .5f,
                 textWidth + padding * 2, height);
         }
 
@@ -118,6 +148,7 @@ public partial class KnightLevel
     void StepSevenMainMotion(float dt, Vector2 pointer, bool pointerAvailable)
     {
         sevenMainAge += dt;
+        sevenDifficultyProgress = Mathf.MoveTowards(sevenDifficultyProgress, sevenChoosingDifficulty ? 1 : 0, dt / .56f);
         var local = (Vector2)SevenFrontEndFit().inverse.MultiplyPoint3x4(pointer);
         pointerAvailable &= SevenTitleCanvas.Contains(local);
         Vector2 distance = local - SevenTitleCanvas.center;
@@ -137,7 +168,11 @@ public partial class KnightLevel
             float value = Mathf.Lerp(sevenMainRowEmphasis[row], target, ease);
             sevenMainRowEmphasis[row] = Mathf.Abs(value - target) < .002f ? target : value;
         }
-        if (entered) BurstSevenMainCursor(hovered);
+        if (entered)
+        {
+            SevenSound(SevenTone.Select);
+            BurstSevenMainCursor(hovered, sevenChoosingDifficulty);
+        }
 
         for (int i = sevenMainParticles.Count - 1; i >= 0; i--)
             if (sevenMainAge >= sevenMainParticles[i].born + sevenMainParticles[i].lifetime)
@@ -152,28 +187,30 @@ public partial class KnightLevel
 
     int SevenMainHitRow(Vector2 pointer)
     {
-        if (!SevenMainOptionsReady) return -1;
+        if (!SevenMainOptionsReady && !SevenDifficultyOptionsReady) return -1;
         Rect panel = neonUiLayout == null ? SevenTitleCanvas : neonUiLayout.Resolve("screen.Main", SevenTitleCanvas);
         Matrix4x4 layout = SevenFrontEndFit() * NeonUiLayout.Transform(SevenTitleCanvas, panel);
         Vector2 local = layout.inverse.MultiplyPoint3x4(pointer);
         // Keep targets stable as the artwork expands and the neighboring text moves.
-        for (int row = 0; row < SevenMainOptionIds.Length; row++)
-            if (SevenMainResolvedRow(row).Contains(local)) return row;
+        int rows = sevenChoosingDifficulty ? SevenDifficultyOptions.Length : SevenMainOptionIds.Length;
+        for (int row = 0; row < rows; row++)
+            if (SevenMainResolvedRow(row, sevenChoosingDifficulty).Contains(local)) return row;
         return -1;
     }
 
-    void BurstSevenMainCursor(int row)
+    void BurstSevenMainCursor(int row, bool difficulty)
     {
+        string label = SevenMainRowLabel(row, difficulty);
         float scale = 1 + sevenMainRowEmphasis[row] * .10f;
-        Rect cursor = SevenMainCursorBox(row, SevenMainRowShift(row), scale);
-        var placement = NeonUiLayout.Transform(SevenMainRowBox(row), SevenMainResolvedRow(row));
+        Rect cursor = SevenMainCursorBox(row, label, SevenMainRowShift(row), scale);
+        var placement = NeonUiLayout.Transform(SevenMainRowBox(row), SevenMainResolvedRow(row, difficulty));
         Vector2 min = placement.MultiplyPoint3x4(cursor.min);
         Vector2 max = placement.MultiplyPoint3x4(cursor.max);
         float width = max.x - min.x;
         float middle = (min.y + max.y) * .5f;
         var left = new Rect(min.x + width * .10f, middle - 18, width * .16f, 15);
         var right = new Rect(min.x + width * .65f, middle + 2, width * .13f, 15);
-        float speed = SevenMainCompactCursor(row) ? .7f : 1;
+        float speed = SevenMainCompactCursor(label) ? .7f : 1;
         SpawnSevenMainParticles(left, sevenMainRandom.Next(6, 10), Mathf.PI, 1.05f, speed);
         SpawnSevenMainParticles(right, sevenMainRandom.Next(5, 9), 0, 1.05f, speed);
     }
@@ -244,10 +281,51 @@ public partial class KnightLevel
         return atlas;
     }
 
+    float SevenMainMusicAccentAge(int beats)
+    {
+        if (sevenMenuMusic == null || !sevenMenuMusic.isPlaying || sevenMenuMusic.clip == null)
+            return float.PositiveInfinity;
+        return SevenMainMusicAccentAge(sevenMenuMusic.timeSamples / (float)sevenMenuMusic.clip.frequency, beats);
+    }
+
+    static float SevenMainMusicAccentAge(float playbackTime, int beats)
+    {
+        // The accent is measured in the imported loop, and resets with the audio playhead.
+        float elapsed = playbackTime - SevenMainMusicDownbeat;
+        return elapsed < 0 ? float.PositiveInfinity : Mathf.Repeat(elapsed, beats * SevenMainMusicBeat);
+    }
+
+    static float SevenMainFlowerBurst(float age)
+    {
+        float attack = Mathf.Clamp01(age / .024f);
+        float release = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.075f, .28f, age));
+        return attack * release;
+    }
+
+    static Rect ScaleSevenMainLogo(Rect logo, float scale)
+    {
+        Vector2 size = logo.size * scale;
+        return new Rect(logo.center - size * .5f, size);
+    }
+
     void DrawSevenMainLogo(Rect logo, float time)
     {
+        float age = SevenMainMusicAccentAge(SevenMainLogoBeats);
+        const float echoDuration = .52f;
+        if (age < echoDuration)
+        {
+            float tail = 1 - age / echoDuration;
+            float spread = 1 - tail * tail;
+            Rect echo = ScaleSevenMainLogo(logo, Mathf.Lerp(1.025f, 1.38f, spread));
+            DrawSevenTitleClipped(echo, sevenMainLogo, .46f * tail * tail);
+
+            float lift = Mathf.SmoothStep(0, 1, age / .065f);
+            float settle = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.065f, .34f, age));
+            logo = ScaleSevenMainLogo(logo, 1 + .045f * lift * settle);
+        }
         float phase = Mathf.Repeat(time + .15f, 3.6f);
         float band = Mathf.Lerp(-.49f, 1.11f, phase / .95f);
-        DrawSevenTitleMotion(logo, sevenMainLogo, new Vector4(3, time, phase < .95f ? 1.75f : 0, band));
+        DrawSevenTitleMotion(logo, sevenMainLogo, new Vector4(3, time, phase < .95f ? 1.75f : 0, band),
+            clipToCanvas: true);
     }
 }

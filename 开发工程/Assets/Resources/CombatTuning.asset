@@ -18,7 +18,6 @@ MonoBehaviour:
   attackDamage: 20
   thirdAttackDamage: 30
   enemyDamage: 20
-  bossDamage: 25
   ramDamage: 30
   counterMultiplier: 1.5
   walkSpeed: 5.2
@@ -43,17 +42,14 @@ MonoBehaviour:
   enemyHalfWidth: 0.35
   enemyBodyBottom: 0.05
   enemyBodyHeight: 1.8
-  bossChargeWindup: 0.95
-  bossWaveWindup: 1.05
-  bossSlamWindup: 1.25
-  bossChargeSpeed: 10
-  bossChargeDuration: 1.1
-  bossWaveDuration: 0.28
-  bossSlamDuration: 0.2
   bossRecovery: 1.6
-  bossChargeDamage: 25
-  bossWaveDamage: 20
-  bossSlamDamage: 30
+  r07PalmDamage: 19
+  r07SweepDamage: 22
+  r07SweepCrystalDamage: 22
+  r07BeamDamage: 20
+  r07RamDamage: 25
+  r07AxeDamage: 30
+  r07ShockwaveDamage: 22
   enemyChase: 1.6
   enemyWindup: 0.8
   enemyActive: 0.2

@@ -50,7 +50,8 @@ public static class SevenMapCatalog
     public const int StageCount = 6;
     public const string MainScenePath = "Assets/Scenes/DodgeStudy.unity";
     public const string LowerScenePath = "Assets/Scenes/LowerPassage.unity";
-    public const float HubSpawn = 2.5f, DoorX = 4.3f, KeyPickupOffset = 1.25f, TunnelClearance = 1.08f, TunnelHeight = 14f;
+    public const float HubSpawn = 2.5f, DoorX = 4.3f, TunnelClearance = 1.08f, TunnelHeight = 14f;
+    public const float KeyPickupOffset = (592f - 451.5f) / OfficePropPixelsPerUnit;
 
     public static SevenMapStage Create(int stage, WhiteboxLift lift = null)
     {
@@ -58,49 +59,43 @@ public static class SevenMapCatalog
         switch (stage)
         {
             case 1:
-                room = new SevenMapStage(0, 0, 17, 15.4f);
-                AddTunnel(room, 6.4f, 11.6f);
-                Floor(room, "ground", -3, 18, 0, true);
-                Coins(room, new Vector2(2, .85f), new Vector2(4, .85f), new Vector2(8.9f, .54f), new Vector2(13.2f, .85f));
-                return room;
+                return CreateOutskirts();
             case 2:
-                room = new SevenMapStage(HubSpawn, 0, 34, 32)
+                room = new SevenMapStage(HubSpawn, 0, StageArtX(2, StageCanvasWidth), StageArtX(2, 2088))
                 {
                     Door = new Vector2(DoorX, 0)
                 };
-                AddTunnel(room, 25.5f, 28.5f);
-                Floor(room, "ground-left", -2, 10, 0, true);
-                Floor(room, "ground-right", 13, 35, 0, true);
-                Floor(room, "step-low", 5.3f, 7.2f, .7f);
-                Floor(room, "step-high", 7.6f, 9.8f, 1.25f);
-                Coin(room, 1, 6.2f, 1.55f, true);
-                Coin(room, 2, 8.7f, 2.1f, true);
-                Coin(room, 3, 11.5f, 3.25f, true);
-                Coin(room, 4, 15.5f, .85f);
-                Coin(room, 5, 24.15f, .85f);
-                Coin(room, 6, 27, .54f);
+                Floor(room, "loading-floor", StageArtX(2, 0), StageArtX(2, StageCanvasWidth), 0, true);
+                Enemy(room, "loading-melee", 20, 0, 7);
+                Coins(room, new Vector2(7, .85f), new Vector2(10, .85f), new Vector2(14, .85f),
+                    new Vector2(19, .85f), new Vector2(26, .85f), new Vector2(30, .85f));
                 return room;
             case 3:
-                room = new SevenMapStage(0, 0, 20, 18.3f);
-                Floor(room, "ground", -3, 21, 0, true);
-                Enemy(room, "melee", 11.2f, 0, 5.2f);
-                Coins(room, new Vector2(4.8f, .85f), new Vector2(16.5f, .85f));
+                room = new SevenMapStage(StageArtX(3, 142), 0, StageArtX(3, StageCanvasWidth),
+                    StageArtX(3, 2104), StageThreeRaisedFloor);
+                Floor(room, "ground", StageArtX(3, 0), StageArtX(3, StageCanvasWidth), 0, true);
+                Floor(room, "firing-platform", StageArtX(3, 1705), StageArtX(3, StageCanvasWidth), StageThreeRaisedFloor);
+                room.Items.Add(new SevenMapItem(SevenMapKind.Stairs, "exit-stairs", "出口階梯",
+                    new Vector2(StageArtX(3, 1672), 0), new Vector2(66 / StagePixelsPerUnit, StageThreeRaisedFloor)));
+                SpikeStep(room, "first", 577);
+                SpikeStep(room, "second", 1186);
+                Cover(room, "cover-low", StageArtX(3, 1480), 0, 117 / StagePixelsPerUnit, 102 / StagePixelsPerUnit);
+                Enemy(room, "range-guard", StageArtX(3, 1932), StageThreeRaisedFloor, 1.9f, true);
+                Coins(room, new Vector2(StageArtX(3, 890), .85f),
+                    new Vector2(StageArtX(3, 1895), StageThreeRaisedFloor + .85f));
                 return room;
             case 4:
-                room = new SevenMapStage(0, 0, 24, 22.3f);
-                Floor(room, "ground", -3, 25, 0, true);
-                Cover(room, "cover-front", 6, 0, 1, 1.35f);
-                Cover(room, "cover-back", 11.5f, 0, .95f, 1.35f);
-                Enemy(room, "ranged", 17, 0, 3, true);
-                Coin(room, 1, 10.2f, .85f);
+                room = new SevenMapStage(StageArtX(4, 142), 0, StageArtX(4, StageCanvasWidth), RamDoorX);
+                Floor(room, "ground", StageArtX(4, 0), StageArtX(4, StageCanvasWidth), 0, true);
+                Enemy(room, RammerId, 12f, 0, 0);
+                Coin(room, 1, 18.5f, .85f);
                 return room;
             case 5:
-                room = new SevenMapStage(0, 0, 16);
-                Floor(room, "ground", -3, 17, 0, true);
-                Floor(room, "key-platform", 7, 9, .48f);
-                Coin(room, 1, 6.1f, .85f);
+                room = new SevenMapStage(StageArtX(5, 180.5f) + 1.65f, 0, StageArtX(5, StageCanvasWidth));
+                Floor(room, "ground", StageArtX(5, 0), StageArtX(5, StageCanvasWidth), 0, true);
+                Coin(room, 1, StageArtX(5, 465), .85f);
                 room.Items.Add(new SevenMapItem(SevenMapKind.Key, "underground-key", "地下門鑰匙",
-                    new Vector2(8f, KeyPickupOffset), Vector2.one * .49f));
+                    new Vector2(StageArtX(5, 1494), KeyPickupOffset), Vector2.one * .49f));
                 return room;
             case 6 when lift != null:
                 return CreateUnderground(lift);
@@ -109,50 +104,125 @@ public static class SevenMapCatalog
         }
     }
 
+    public const float OutskirtsLeft = -38f, OutskirtsRight = 38f;
+    public const int OutskirtsPipeStepPixel = 16210;
+    public const int OutskirtsPipeEndPixel = 17230;
+    public const string OutskirtsLowPipeId = "low-ceiling";
+    const float OutskirtsSourceWidth = 18506f;
+    const float OutskirtsGroundPixel = 2649f;
+    const float OutskirtsUnitsPerPixel = (OutskirtsRight - OutskirtsLeft) / OutskirtsSourceWidth;
+    public static float OutskirtsX(float pixel) => OutskirtsLeft + pixel * OutskirtsUnitsPerPixel;
+    public static float OutskirtsY(float pixel) => 9f + (OutskirtsGroundPixel - pixel) * OutskirtsUnitsPerPixel;
+    public static float OutskirtsArtBottom => OutskirtsY(3018);
+    public const float OutskirtsFoundationDepth = 6f;
+    public static float OutskirtsFoundationBottom => OutskirtsArtBottom - OutskirtsFoundationDepth;
+
+    static SevenMapStage CreateOutskirts()
+    {
+        // Pixel coordinates on the exported foreground keep walkable surfaces on the painted edges.
+        var room = new SevenMapStage(-34, 9, OutskirtsRight, OutskirtsX(18040), OutskirtsY(2712));
+        OutskirtsFloor(room, "ground", 0, 2010, 2649);
+        OutskirtsFloor(room, "drain", 2010, 3540, 2853);
+        OutskirtsBlock(room, "drain-bank", "排水槽出口", 3540, 4650, 2380, 2853);
+        OutskirtsBlock(room, "jump-ledge-low", "低跳台", 4650, 5750, 1922, 2853);
+        OutskirtsBlock(room, "jump-ledge-high", "高跳台", 5750, 6870, 1485, 2853);
+        OutskirtsFloor(room, "approach", 6870, 9230, 2817);
+        OutskirtsBlock(room, "outpost-roof", "前哨屋頂", 9230, 11350, 2680, 2817);
+        OutskirtsBlock(room, "gap-platform", "缺口跳台", 11780, 13025, 2297, 3018);
+        OutskirtsFloor(room, "under-pipe", 13540, OutskirtsPipeStepPixel, 2623);
+        OutskirtsFloor(room, "works-yard", OutskirtsPipeStepPixel, 18506, 2712);
+        float pipeLeft = OutskirtsX(14785);
+        float pipeRight = OutskirtsX(OutskirtsPipeStepPixel);
+        room.Items.Add(new SevenMapItem(SevenMapKind.Tunnel, OutskirtsLowPipeId, "維修水管",
+            new Vector2((pipeLeft + pipeRight) * .5f, OutskirtsY(2370)),
+            new Vector2(pipeRight - pipeLeft, TunnelHeight)));
+        float pipeEnd = OutskirtsX(OutskirtsPipeEndPixel);
+        room.Items.Add(new SevenMapItem(SevenMapKind.Tunnel, "rear-ceiling", "維修水管後段",
+            new Vector2((pipeRight + pipeEnd) * .5f, OutskirtsY(2260)),
+            new Vector2(pipeEnd - pipeRight, TunnelHeight)));
+        Coins(room, new Vector2(-32, 10.05f), new Vector2(-26, OutskirtsY(2853) + .8f),
+            new Vector2(OutskirtsX(6200), OutskirtsY(1485) + 1f),
+            new Vector2(OutskirtsX(15400), OutskirtsY(2623) + .7f));
+        return room;
+    }
+
+    static void OutskirtsFloor(SevenMapStage room, string id, float left, float right, float top) =>
+        Floor(room, id, OutskirtsX(left), OutskirtsX(right), OutskirtsY(top), true);
+
+    static void OutskirtsBlock(SevenMapStage room, string id, string label, float left, float right, float top, float bottom) =>
+        room.Items.Add(new SevenMapItem(SevenMapKind.Obstacle, id, label,
+            new Vector2(OutskirtsX((left + right) * .5f), OutskirtsY(bottom)),
+            new Vector2((right - left) * OutskirtsUnitsPerPixel, (bottom - top) * OutskirtsUnitsPerPixel)));
+
+    public const string RammerId = "door-rammer";
+    public const float RamDoorX = 28.8f, RamBaitX = 23f;
+
+    public const float StagePixelsPerUnit = 48f, StageCanvasWidth = 2172f;
+    public const float RamDoorHeight = 2.15f, RamDoorSourceHeight = 251f;
+    public const float OfficePropPixelsPerUnit = 344f / RamDoorHeight;
+    const float OfficePixelsPerUnit = 64f;
+    public const float StageThreeRaisedFloor = 43f / StagePixelsPerUnit;
+    public const float LiftCanvasCenter = 1698.5f, LiftUpperDeckLeft = 1820f;
+    public static float StageArtPixelsPerUnit(int stage) => stage == 5 ? OfficePixelsPerUnit : StagePixelsPerUnit;
+    public static float StageArtX(int stage, float pixel, float liftX = 0) => stage switch
+    {
+        2 => DoorX + (pixel - 476f) / StagePixelsPerUnit,
+        4 => RamDoorX + (pixel - 2026.5f) / StagePixelsPerUnit,
+        5 => -3f + pixel / OfficePixelsPerUnit,
+        6 => liftX + (pixel - LiftCanvasCenter) / StagePixelsPerUnit,
+        7 => 118.5f + (pixel - 70.5f) / StagePixelsPerUnit,
+        _ => -3f + pixel / StagePixelsPerUnit
+    };
+
+    public static float StageGroundPixel(int stage) => stage switch
+    {
+        3 => 638, 4 => 605, 5 => 592, 6 => 603, 7 => 617, _ => 620
+    };
+
+    static void SpikeStep(SevenMapStage room, string id, float pixel)
+    {
+        float x = StageArtX(3, pixel);
+        const float width = 138f / StagePixelsPerUnit, step = 32f / StagePixelsPerUnit;
+        room.Items.Add(new SevenMapItem(SevenMapKind.Obstacle, id + "-step", "跳躍踏台",
+            new Vector2(x, 0), new Vector2(width, step)));
+        room.Items.Add(new SevenMapItem(SevenMapKind.Spikes, id + "-spikes", "伸縮地刺",
+            new Vector2(x, step), new Vector2(width, 27f / StagePixelsPerUnit)));
+    }
+
     static SevenMapStage CreateUnderground(WhiteboxLift lift)
     {
-        var root = lift.transform.parent;
-        float liftX = lift.transform.position.x, exitX = liftX + 3.2f, end = exitX + 28.4f;
-        var room = new SevenMapStage(liftX - 5.7f, lift.bottom, end, end - 1.5f, lift.top)
+        float X(float pixel) => StageArtX(6, pixel, lift.transform.position.x);
+        float bottom = lift.bottom;
+        const float platformHeight = 122f / StagePixelsPerUnit;
+        var room = new SevenMapStage(X(144), bottom, X(StageCanvasWidth), X(2072), lift.top)
         {
-            LiftWall = new Rect(liftX + 2.2f, lift.bottom, .6f, lift.top - lift.bottom)
+            LiftWall = new Rect(X(LiftUpperDeckLeft), bottom, .6f, lift.top - bottom)
         };
-        var surfaceAtBottom = lift.GetComponent<WhiteboxPlatform>().Surface;
-        float liftWidth = surfaceAtBottom.right - surfaceAtBottom.left;
-        room.Items.Add(new SevenMapItem(SevenMapKind.Lift, AuthoredLiftId, "原有升降台", new Vector2(liftX, lift.bottom),
-            new Vector2(liftWidth, lift.top - lift.bottom)));
+        room.Items.Add(new SevenMapItem(SevenMapKind.Lift, AuthoredLiftId, "原有升降台",
+            new Vector2(lift.transform.position.x, bottom),
+            new Vector2(175f / StagePixelsPerUnit, lift.top - bottom)));
         room.Items.Add(new SevenMapItem(SevenMapKind.Checkpoint, AuthoredSaveId, "Boss 門前存檔點",
-            new Vector2(end - 3.8f, lift.top), CheckpointSize));
+            new Vector2(X(1942), lift.top), CheckpointSize));
 
-        float landingEnd = float.NegativeInfinity;
-        foreach (var module in root.GetComponentsInChildren<WhiteboxPlatform>(true))
-        {
-            if (module.transform == lift.transform) continue;
-            if (module.transform.parent == root ? !IncludeLiftPlatform(module, lift) : !module.gameObject.activeSelf)
-                continue;
-            var surface = module.Surface;
-            string path = module.name;
-            for (var parent = module.transform.parent; parent != root; parent = parent.parent)
-                path = parent.name + "/" + path;
-            Floor(room, "scene/" + path, surface.left, surface.right, surface.top, false, module);
-            if (Mathf.Abs(surface.top - lift.top) < .1f)
-                landingEnd = Mathf.Max(landingEnd, surface.right);
-        }
-        if (float.IsNegativeInfinity(landingEnd)) landingEnd = exitX;
-        Floor(room, "upper-ground", landingEnd, end + .5f, lift.top, true);
-        float ledge = exitX + 16;
-        Floor(room, "ranged-ledge", ledge - 1.4f, ledge + 3, lift.top + 1.1f);
-        Cover(room, "upper-cover", exitX + 9, lift.top, .8f, 1.38f);
-        Enemy(room, "melee", exitX + 6, lift.top, 3.8f);
-        Enemy(room, "ranged", ledge, lift.top + 1.1f, 1.2f, true);
-        Coin(room, 1, liftX, lift.bottom + 1.1f, true);
-        Coin(room, 2, ledge + 2, lift.top + 1.95f, true);
+        var upperDeck = lift.transform.parent.Find("Lift upper exit").GetComponent<WhiteboxPlatform>();
+        Floor(room, "scene/Lift upper exit", X(LiftUpperDeckLeft), X(StageCanvasWidth), lift.top, false, upperDeck);
+        Floor(room, "supply-corridor", X(0), X(1786), bottom, true);
+        Floor(room, "ambush-ledge", X(734), X(1230), bottom + platformHeight);
+        room.Items.Add(new SevenMapItem(SevenMapKind.Stairs, "ambush-stairs", "高台樓梯",
+            new Vector2(X(674.5f), bottom), new Vector2(155 / StagePixelsPerUnit, platformHeight)));
+        Cover(room, "ambush-cover", X(484), bottom, 117 / StagePixelsPerUnit, 102 / StagePixelsPerUnit);
+        Enemy(room, "entrance-melee", X(410), bottom, 3.25f);
+        Enemy(room, "ledge-ranged", X(970), bottom + platformHeight, 1.8f, true);
+        Enemy(room, "shaft-melee", X(1420), bottom, 3.25f);
+        room.Items.Add(new SevenMapItem(SevenMapKind.Gel, "underground-supply", "入口補給",
+            new Vector2(X(240), bottom + .65f), Vector2.one * .52f));
+        Coin(room, 1, lift.transform.position.x, bottom + 1.1f, true);
+        Coin(room, 2, X(1890), lift.top + .85f, true);
         return room;
     }
 
     public static bool IncludeLiftPlatform(WhiteboxPlatform platform, WhiteboxLift lift) =>
-        !platform.shortcutOnly &&
-        (platform.transform == lift.transform || platform.Surface.right >= lift.transform.position.x - 1.5f);
+        !platform.shortcutOnly && (platform.transform == lift.transform || platform.name == "Lift upper exit");
 
     public const string EntryId = "entry", ExitId = "exit", DoorId = "underground-door", AuthoredLiftId = "authored-lift";
     public const string AuthoredSaveId = "boss-save";
@@ -161,7 +231,7 @@ public static class SevenMapCatalog
     static readonly Vector2 CheckpointSize = new Vector2(.85f * CheckpointScale, CheckpointHeight);
 
     public static SevenMapItem EntryItem(int stage, SevenMapStage room) =>
-        Portal(EntryId, "入口傳送門", new Vector2(stage == 2 ? -1.25f : room.Spawn.x - 1.65f, room.Spawn.y));
+        Portal(EntryId, "入口傳送門", new Vector2(stage == 2 ? StageArtX(2, 70.5f) : room.Spawn.x - 1.65f, room.Spawn.y));
     public static SevenMapItem ExitItem(SevenMapStage room) => Portal(ExitId, "出口傳送門", room.Exit);
     public static SevenMapItem DoorItem(Vector2 position) => Portal(DoorId, "地下門", position);
 
@@ -217,10 +287,6 @@ public static class SevenMapCatalog
         entry.stage >= 1 && entry.stage <= StageCount && !string.IsNullOrEmpty(entry.id) &&
         System.Enum.IsDefined(typeof(SevenMapPrefab), entry.type) &&
         float.IsFinite(entry.position.x) && float.IsFinite(entry.position.y);
-
-    static void AddTunnel(SevenMapStage room, float left, float right) =>
-        room.Items.Add(new SevenMapItem(SevenMapKind.Tunnel, "low-ceiling", "低頂",
-            new Vector2((left + right) * .5f, TunnelClearance), new Vector2(right - left, TunnelHeight)));
 
     static void Floor(SevenMapStage room, string id, float left, float right, float top, bool ground = false,
         WhiteboxPlatform module = null) =>

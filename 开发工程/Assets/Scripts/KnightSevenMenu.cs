@@ -4,8 +4,11 @@ using UnityEngine;
 public partial class KnightLevel
 {
     enum SevenScreen { Play, Main, Pause, Controls, Inventory, Item, Evidence, Read, Settings, Save, Load, Confirm, Results, Title }
-    enum SevenTone { Select, Accept, Hit, Heal }
-    enum SevenNotice { Info, Warning, Saved, Recovery, Parry, Evade }
+    enum SevenTone { Select, Accept, Hit, Heal, WorldCue, SlashSwing, SlashEnemy, SlashWall, Parry, BossLatch, BossLand, BossArmorLock, Count }
+    enum SevenNotice { Info, Warning, Saved, Recovery, Evade }
+    enum SevenBossMusicState { Stopped, Playing, Fading }
+    const float SevenBossMusicFadeDuration = 3f;
+    const float SevenMusicLoopFadeDuration = .4f, SevenScheduledMusicLeadTime = .1f;
     const KeyCode SevenPadJump = KeyCode.JoystickButton0, SevenPadDodge = KeyCode.JoystickButton1,
         SevenPadAttack = KeyCode.JoystickButton2, SevenPadParry = KeyCode.JoystickButton3,
         SevenPadCrouch = KeyCode.JoystickButton4, SevenPadInteract = KeyCode.JoystickButton5,
@@ -23,9 +26,13 @@ public partial class KnightLevel
     bool[] sevenCorruptRows = new bool[SevenSlotCount];
     float sevenMaster = .8f, sevenSfxVolume = .75f, sevenMusicVolume = .55f;
     Font sevenPixelFont, sevenNumberFont;
-    AudioSource sevenSfx, sevenMusic;
-    AudioClip[] sevenTones = new AudioClip[4];
+    AudioSource sevenSfx, sevenMusic, sevenBossMusicIntro, sevenMenuMusic, sevenStageMusicIntro, sevenStageMusic;
+    SevenBossMusicState sevenBossMusicState;
+    bool sevenStageMusicScheduled;
+    float sevenBossMusicGain = 1, sevenMenuMusicGain, sevenStageMusicGain;
+    readonly AudioClip[] sevenTones = new AudioClip[(int)SevenTone.Count];
     int sevenUiFocus, sevenUiActiveRows, sevenUiNextRow, sevenUiAdjustment, sevenUiSubmit = -1, sevenMousePressed = -1;
+    int sevenUiHoveredRow = -1, sevenUiHoverCandidate = -1;
     SevenNotice sevenNotice;
     float sevenPadNav, sevenPadHorizontal;
     (float master, float sfx, float music, bool fullscreen, bool subtitles, bool controller, int resolution) sevenSettingsBefore;
@@ -44,14 +51,34 @@ public partial class KnightLevel
         LoadSevenExampleSkin();
         if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
         sevenSfx = gameObject.AddComponent<AudioSource>();
+        sevenMenuMusic = gameObject.AddComponent<AudioSource>();
+        sevenMenuMusic.clip = Resources.Load<AudioClip>("NeonUI/menu-main-loop");
+        sevenMenuMusic.loop = true;
+        sevenMenuMusic.playOnAwake = false;
+        sevenStageMusicIntro = gameObject.AddComponent<AudioSource>();
+        sevenStageMusicIntro.clip = Resources.Load<AudioClip>("CombatAudio/stage-lfo-intro");
+        sevenStageMusic = gameObject.AddComponent<AudioSource>();
+        sevenStageMusic.clip = Resources.Load<AudioClip>("CombatAudio/stage-lfo-loop");
+        sevenStageMusic.loop = true;
+        sevenStageMusicIntro.playOnAwake = sevenStageMusic.playOnAwake = false;
+        sevenBossMusicIntro = gameObject.AddComponent<AudioSource>();
         sevenMusic = gameObject.AddComponent<AudioSource>();
-        sevenMusic.clip = Resources.Load<AudioClip>("NeonUI/UndergroundNeon");
+        sevenBossMusicIntro.clip = Resources.Load<AudioClip>("CombatAudio/boss-r07-intro");
+        sevenMusic.clip = Resources.Load<AudioClip>("CombatAudio/boss-r07-loop");
         sevenMusic.loop = true;
-        sevenMusic.playOnAwake = sevenSfx.playOnAwake = false;
-        sevenTones[0] = CreateSevenTone("UI focus", 480, 640, .055f);
-        sevenTones[1] = CreateSevenTone("UI accept", 490, 880, .10f);
-        sevenTones[2] = CreateSevenTone("Combat impact", 170, 65, .10f);
-        sevenTones[3] = CreateSevenTone("Gel recovery", 390, 790, .16f);
+        sevenBossMusicIntro.playOnAwake = sevenMusic.playOnAwake = sevenSfx.playOnAwake = false;
+        sevenTones[(int)SevenTone.WorldCue] = CreateSevenTone("World cue", 490, 880, .10f);
+        sevenTones[(int)SevenTone.Select] = Resources.Load<AudioClip>("NeonUI/select");
+        sevenTones[(int)SevenTone.Accept] = Resources.Load<AudioClip>("NeonUI/confirm");
+        sevenTones[(int)SevenTone.Hit] = CreateSevenTone("Combat impact", 170, 65, .10f);
+        sevenTones[(int)SevenTone.Heal] = CreateSevenTone("Gel recovery", 390, 790, .16f);
+        sevenTones[(int)SevenTone.SlashSwing] = Resources.Load<AudioClip>("CombatAudio/slash-swing");
+        sevenTones[(int)SevenTone.SlashEnemy] = Resources.Load<AudioClip>("CombatAudio/slash-enemy");
+        sevenTones[(int)SevenTone.SlashWall] = Resources.Load<AudioClip>("CombatAudio/slash-wall");
+        sevenTones[(int)SevenTone.Parry] = Resources.Load<AudioClip>("CombatAudio/glass-break-sfx");
+        sevenTones[(int)SevenTone.BossLatch] = Resources.Load<AudioClip>("BossR07/intro-latch");
+        sevenTones[(int)SevenTone.BossLand] = Resources.Load<AudioClip>("BossR07/intro-landing");
+        sevenTones[(int)SevenTone.BossArmorLock] = Resources.Load<AudioClip>("BossR07/intro-servo");
         if (!sevenIsolatedData)
         {
             sevenMaster = Mathf.Clamp01(PlayerPrefs.GetFloat("NeonUI.Master", .8f));
@@ -86,7 +113,19 @@ public partial class KnightLevel
 
     void SevenSound(SevenTone tone)
     {
-        if (!sevenTesting && sevenSfx != null) sevenSfx.PlayOneShot(sevenTones[(int)tone]);
+        if (sevenTesting || sevenSfx == null) return;
+        var clip = sevenTones[(int)tone];
+        if (clip == null) return;
+        float gain = tone switch
+        {
+            SevenTone.Select => .4f,
+            SevenTone.Accept => 1.35f,
+            SevenTone.SlashSwing => .6f,
+            SevenTone.SlashEnemy => .65f,
+            SevenTone.SlashWall => .5f,
+            _ => 1f
+        };
+        sevenSfx.PlayOneShot(clip, gain);
     }
 
     void ApplySevenAudio()
@@ -94,15 +133,115 @@ public partial class KnightLevel
         if (sevenTesting) return;
         AudioListener.volume = sevenMaster;
         sevenSfx.volume = sevenSfxVolume;
-        sevenMusic.volume = sevenMusicVolume;
+        sevenMenuMusic.volume = sevenMusicVolume * sevenMenuMusicGain;
+        ApplySevenStageMusicVolume();
+        ApplySevenMusicVolume();
+    }
+
+    void ApplySevenStageMusicVolume()
+    {
+        sevenStageMusicIntro.volume = sevenStageMusic.volume = sevenMusicVolume * sevenStageMusicGain;
+    }
+
+    void ApplySevenMusicVolume()
+    {
+        sevenBossMusicIntro.volume = sevenMusic.volume = sevenMusicVolume * sevenBossMusicGain;
     }
 
     void UpdateSevenMusic()
     {
-        if (sevenTesting || sevenMusic == null || sevenMusic.clip == null) return;
-        bool play = started && sevenStage == 7 && bossEngaged && hp > 0 && !SevenClear();
-        if (!play) { if (sevenMusic.isPlaying) sevenMusic.Stop(); return; }
-        if (!sevenMusic.isPlaying) sevenMusic.Play();
+        if (sevenTesting) return;
+        UpdateSevenMenuMusic();
+        UpdateSevenCombatMusic(Time.unscaledDeltaTime);
+    }
+
+    void UpdateSevenCombatMusic(float dt)
+    {
+        bool bossRoom = sevenStage == 7;
+        bool leavingStageSix = sevenStage == 6 && sevenCutTime > 0 && sevenDestination == 7;
+        bool inStage = started && hp > 0 && !sevenComplete && !bossRoom && !leavingStageSix;
+        if (bossRoom) StopSevenStageMusic();
+        else UpdateSevenStageMusic(inStage, leavingStageSix ? SevenCutArrival : SevenMusicLoopFadeDuration, dt);
+        if (sevenBossMusicIntro == null || sevenBossMusicIntro.clip == null || sevenMusic.clip == null) return;
+        bool victoryExit = sevenComplete && sevenBossMusicState == SevenBossMusicState.Fading;
+        if (!started || hp <= 0 || (!bossRoom && !victoryExit))
+        {
+            StopSevenBossMusic();
+            return;
+        }
+
+        bool bossAlive = bossRoom && SevenCurrent.enemies.Exists(enemy => enemy.foe.exitGuard && enemy.foe.hp > 0);
+        if (sevenBossMusicState == SevenBossMusicState.Stopped)
+        {
+            if (!bossAlive) return;
+            sevenBossMusicState = SevenBossMusicState.Playing;
+            sevenBossMusicGain = 1;
+            ApplySevenMusicVolume();
+            ScheduleSevenMusic(sevenBossMusicIntro, sevenMusic, 0);
+        }
+        else if (!bossAlive || sevenBossMusicState == SevenBossMusicState.Fading)
+        {
+            sevenBossMusicState = SevenBossMusicState.Fading;
+            sevenBossMusicGain = Mathf.MoveTowards(sevenBossMusicGain, 0,
+                dt / SevenBossMusicFadeDuration);
+            ApplySevenMusicVolume();
+            if (sevenBossMusicGain == 0) StopSevenBossMusic();
+        }
+    }
+
+    static void ScheduleSevenMusic(AudioSource intro, AudioSource loop, float lead = SevenScheduledMusicLeadTime)
+    {
+        double start = AudioSettings.dspTime + lead;
+        if (lead > 0) intro.PlayScheduled(start);
+        else intro.Play();
+        loop.PlayScheduled(start + intro.clip.samples / (double)intro.clip.frequency);
+    }
+
+    void UpdateSevenStageMusic(bool shouldPlay, float fadeDuration, float dt)
+    {
+        if (sevenStageMusicIntro.clip == null || sevenStageMusic.clip == null) return;
+        if (shouldPlay && !sevenStageMusicScheduled)
+        {
+            sevenStageMusicScheduled = true;
+            ApplySevenStageMusicVolume();
+            ScheduleSevenMusic(sevenStageMusicIntro, sevenStageMusic);
+        }
+        if (!sevenStageMusicScheduled) return;
+        sevenStageMusicGain = Mathf.MoveTowards(sevenStageMusicGain, shouldPlay ? 1 : 0, dt / fadeDuration);
+        ApplySevenStageMusicVolume();
+        if (!shouldPlay && sevenStageMusicGain == 0) StopSevenStageMusic();
+    }
+
+    void StopSevenStageMusic()
+    {
+        if (!sevenStageMusicScheduled) return;
+        sevenStageMusicIntro.Stop();
+        sevenStageMusic.Stop();
+        sevenStageMusicScheduled = false;
+        sevenStageMusicGain = 0;
+    }
+
+    void UpdateSevenMenuMusic()
+    {
+        if (sevenMenuMusic == null || sevenMenuMusic.clip == null) return;
+        bool onMenu = !started && (sevenScreen == SevenScreen.Title || SevenUsesOpeningBackdrop(sevenScreen));
+        if (onMenu && !sevenMenuMusic.isPlaying)
+        {
+            sevenMenuMusic.volume = 0;
+            sevenMenuMusic.Play();
+        }
+        if (!sevenMenuMusic.isPlaying) return;
+        sevenMenuMusicGain = Mathf.MoveTowards(sevenMenuMusicGain, onMenu ? 1 : 0, Time.unscaledDeltaTime / SevenMusicLoopFadeDuration);
+        sevenMenuMusic.volume = sevenMusicVolume * sevenMenuMusicGain;
+        if (!onMenu && sevenMenuMusicGain == 0) sevenMenuMusic.Stop();
+    }
+
+    void StopSevenBossMusic()
+    {
+        if (sevenBossMusicState == SevenBossMusicState.Stopped) return;
+        sevenBossMusicIntro.Stop();
+        sevenMusic.Stop();
+        sevenBossMusicState = SevenBossMusicState.Stopped;
     }
 
     void ApplySevenDisplay(bool fullscreen)
@@ -164,6 +303,7 @@ public partial class KnightLevel
         sevenUiActiveRows = 0;
         sevenUiSubmit = -1;
         sevenMousePressed = -1;
+        sevenUiHoveredRow = -1;
         sevenUiAdjustment = 0;
         sevenPanelStatus = "";
         ClearSevenInput();
@@ -305,6 +445,9 @@ public partial class KnightLevel
     {
         switch (sevenScreen)
         {
+            case SevenScreen.Main:
+                if (sevenChoosingDifficulty) SetSevenDifficultyPicker(false);
+                break;
             case SevenScreen.Pause: SetSevenScreen(SevenScreen.Play); break;
             case SevenScreen.Controls: SetSevenScreen(SevenScreen.Pause); break;
             case SevenScreen.Inventory: SetSevenScreen(sevenInventorySource); break;
@@ -346,20 +489,54 @@ public partial class KnightLevel
         if (sevenCutTime > 0) return true;
         if (sevenScreen == SevenScreen.Play)
         {
+            if (sevenBriefing == SevenBriefing.Archive && menu)
+            {
+                sevenBriefing = SevenBriefing.None;
+                ClearSevenBufferedActions();
+                return true;
+            }
             if (menu) { SetSevenScreen(SevenScreen.Pause); return true; }
+            if (SevenWhiteboxInputLocked)
+            {
+                if (sevenBriefing != SevenBriefing.None &&
+                    (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
+                    AdvanceSevenBriefing();
+                return true;
+            }
+            if (SevenOutskirtsControlLocked)
+            {
+                if (sevenOutskirtsLessonOpen && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
+                    CloseSevenOutskirtsLesson();
+                return true;
+            }
             if (bag) { OpenSevenInventory(SevenScreen.Play); return true; }
             return false;
         }
-        if (bag && SevenBagScreen) { SetSevenScreen(sevenInventorySource); return true; }
+        if (bag && SevenBagScreen)
+        {
+            SevenSound(SevenTone.Accept);
+            SetSevenScreen(sevenInventorySource);
+            return true;
+        }
         if (back || Input.GetKeyDown(SevenPadDodge))
         {
+            if (sevenScreen != SevenScreen.Main || sevenChoosingDifficulty) SevenSound(SevenTone.Accept);
             if (sevenScreen == SevenScreen.Settings && sevenSettingsDrop != 0) CloseSevenPicker();
             else BackSevenScreen();
             return true;
         }
-        if (sevenScreen == SevenScreen.Main && Input.GetKeyDown(KeyCode.C)) { BeginSeven(true); return true; }
+        if (sevenScreen == SevenScreen.Main && SevenMainOptionsReady && Input.GetKeyDown(KeyCode.C))
+        {
+            SevenSound(SevenTone.Accept);
+            BeginSeven(true);
+            return true;
+        }
         if (sevenScreen == SevenScreen.Read && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
-        { NextSevenEvidencePage(); return true; }
+        {
+            SevenSound(SevenTone.Accept);
+            NextSevenEvidencePage();
+            return true;
+        }
 
         float axis = Input.GetAxisRaw("Vertical");
         int direction = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || axis > .65f && sevenPadNav <= .65f ? -1 :
@@ -374,6 +551,7 @@ public partial class KnightLevel
         }
         if (direction != 0 && sevenUiActiveRows > 0)
         {
+            int previousFocus = sevenUiFocus;
             if (sevenScreen == SevenScreen.Settings && sevenSettingsDrop != 0)
             {
                 int choices = sevenSettingsDrop == 2 ? 1 : 2;
@@ -385,7 +563,7 @@ public partial class KnightLevel
                 sevenMainKeyboardFocus = true;
                 sevenMainHoveredRow = -1;
             }
-            SevenSound(SevenTone.Select);
+            if (sevenUiFocus != previousFocus) SevenSound(SevenTone.Select);
         }
         if ((Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(SevenPadJump)) && sevenUiActiveRows > 0)
             sevenUiSubmit = sevenUiFocus;
@@ -419,7 +597,7 @@ public partial class KnightLevel
             if (Mathf.Abs(x - previousX) > .01f) sevenLessons |= 1;
             if (sevenLow && SevenUnderTunnel(SevenCurrent)) sevenLessons |= 2;
         }
-        if (sevenStage == 2)
+        if (sevenStage == 1 || sevenStage == 2)
         {
             if (jump && !grounded && vy > 0) sevenLessons |= 4;
             if (dodge && roll >= 0) sevenLessons |= sevenSlide ? 16 : 8;

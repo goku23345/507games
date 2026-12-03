@@ -1,0 +1,1 @@
+Generated VfxSmith asset 94604329-fe81-4e5e-b961-d61c0e170fd9, revision 3. Asset use follows your VfxSmith account terms. Engine integration templates derive from MIT-licensed pixelfx by Patch; preserve LICENSE.txt and NOTICE.txt. Browser editor changes are not baked into this rendered revision.

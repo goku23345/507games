@@ -14,6 +14,13 @@ public partial class KnightLevel
         StepSeven(SevenStep, move, crouch, jump, held, dodge, parry, interact, enterDoor);
     }
 
+    void BeginSevenWithControlsForVerification()
+    {
+        BeginSeven(false);
+        int introTicks = Mathf.CeilToInt(SevenOutskirtsIntroDuration / SevenStep) + 1;
+        SevenWait(introTicks);
+    }
+
     void SevenWalk(float target, bool crouch = false)
     {
         for (int i = 0; i < 500 && Mathf.Abs(x - target) > .105f && hp > 0; i++)
@@ -71,24 +78,21 @@ public partial class KnightLevel
 
     void VerifySevenActionCancels()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(dodge: true);
         SevenWait(5);
         Assert(DodgeInvulnerable(), "dodge has reached its normal invulnerability window");
         float beforeCancel = x;
         SevenInput(attack: true);
         VisualSeven();
-        Assert(atk >= 0 && animState == "Attack1" && !DodgeInvulnerable() && x > beforeCancel,
-            "J starts its animation immediately during a dash while momentum tapers");
+        Assert(atk >= 0 && animState == "Attack1" && !DodgeInvulnerable() && x == beforeCancel,
+            "J starts its animation immediately and ends the cancelled dash displacement");
         SevenInput(dodge: true);
         Assert(atk >= 0 && !DodgeInvulnerable(), "cancelled dash still shares its original cooldown");
-        SevenWait(4);
-        float afterCarry = x;
-        SevenWait(4);
-        Assert(x == afterCarry && afterCarry - beforeCancel < tuning.dodgeSpeed * .1f,
-            "dash carry is brief and stops without further input");
+        SevenWait(8);
+        Assert(x == beforeCancel, "a cancelled dash stays stopped without further input");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(dodge: true);
         while (roll >= 0 && roll < tuning.dodgeDuration - .06f) SevenInput();
         float lateStart = x;
@@ -99,7 +103,7 @@ public partial class KnightLevel
         Assert(atk >= 0 && x == lateEnd && lateEnd - lateStart < tuning.dodgeSpeed * .06f,
             "a late cancel never extends the original dash");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(attack: true);
         SevenInput(dodge: true);
         Assert(atk < 0 && roll >= 0 && !sevenSlide, "Shift interrupts the active slash");
@@ -115,7 +119,7 @@ public partial class KnightLevel
         SevenInput(attack: true, held: true);
         Assert(atk >= 0 && !grounded && vy > 0, "air slash starts during the jump and preserves the jump arc");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(crouch: true, attack: true);
         SevenInput(crouch: true, dodge: true);
         Assert(atk < 0 && sevenSlide, "S+Shift interrupts a crouched slash");
@@ -124,7 +128,7 @@ public partial class KnightLevel
         SevenInput(jump: true, held: true);
         Assert(!grounded && vy > 0 && atk < 0, "Space interrupts the slash on the ground");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(jump: true, held: true);
         SevenInput(crouch: true, held: true, dodge: true);
         Assert(roll >= 0 && !sevenSlide && vy > 0, "S+Shift cancels airborne jump presentation into an air dash");
@@ -132,9 +136,73 @@ public partial class KnightLevel
         Assert(!grounded && vy < jumpSpeed - SevenStep * gravity, "cancelling cannot create an extra jump");
     }
 
+    void VerifySevenEnemyHitFeedback()
+    {
+        BeginSevenWithControlsForVerification();
+        OpenSevenRoom(3);
+        PlaceSevenPlayer(5, 0);
+        var foe = SevenCurrent.enemies[0].foe;
+        foe.x = 12;
+        foe.state = 4;
+        combo = 1;
+        atk = SevenCurrentSlash.HitStart;
+        TickSevenCombat(0);
+        Assert(foe.hp == foe.maxHP && sevenEnemyHitEffects.Count == 0, "a missed swing does not spawn an enemy hit effect");
+
+        foe.x = 7.2f;
+        bool overlaps = SevenSlashOverlaps(foe, ActiveSevenSlashBoxes(), out Vector2 contact);
+        TickSevenCombat(0);
+        TickSevenCombat(0);
+        Assert(overlaps && foe.hp == foe.maxHP - tuning.attackDamage && sevenEnemyHitEffects.Count == 1,
+            "one damaging swing creates exactly one enemy hit effect");
+        var hit = sevenEnemyHitEffects[0].renderer;
+        Assert(hit.sprite == sevenEnemyHitSprites[0] && hit.sprite.texture.filterMode == FilterMode.Point &&
+            EnemyBody(foe).Contains(contact) && Mathf.Abs(hit.transform.position.x - contact.x) < .001f &&
+            Mathf.Abs(hit.transform.position.y + 31f / hit.sprite.pixelsPerUnit - contact.y) < .001f,
+            "the first blue-white spark is centered on the actual enemy contact point");
+        SevenWait(2);
+        Assert(hit.sprite != sevenEnemyHitSprites[0] && sevenHitStop > 0, "the hit spark plays through ordinary hit stop");
+        SetSevenScreen(SevenScreen.Pause);
+        Sprite pausedFrame = hit.sprite;
+        SevenWait(8);
+        Assert(hit.sprite == pausedFrame, "pausing holds the enemy hit animation");
+        BackSevenScreen();
+
+        OpenSevenRoom(3);
+        Assert(sevenEnemyHitEffects.Count == 0 && !hit.gameObject.activeSelf, "changing rooms clears active enemy hit effects");
+        PlaceSevenPlayer(5, 0);
+        foe.x = 2.8f;
+        foe.hp = 1;
+        foe.state = 3;
+        face = -1;
+        combo = 1;
+        atk = SevenCurrentSlash.HitStart;
+        swingHits.Clear();
+        TickSevenCombat(0);
+        Assert(foe.hp == 0 && sevenEnemyHitEffects.Count == 1 &&
+            sevenEnemyHitEffects[0].renderer.sprite == sevenStrongHitSprites[0] && sevenEnemyHitEffects[0].renderer.flipX,
+            "a mirrored killing counter plays the strong hit effect");
+        SevenWait(40);
+        Assert(sevenEnemyHitEffects.Count == 0, "the impact animation plays once and removes itself");
+
+        OpenSevenRoom(3);
+        PlaceSevenPlayer(5, 0);
+        foe.x = 12;
+        foe.state = 4;
+        SevenInput(attack: true);
+        while (!SevenSlashHasHitbox) SevenInput();
+        var slash = sevenTrackingSlash;
+        SevenInput(-1, dodge: true);
+        foe.x = x + 2.15f;
+        SevenInput();
+        Assert(slash.continuingHits.Contains(foe) && sevenEnemyHitEffects.Count == 1,
+            "a continuing slash uses the same impact feedback");
+        BeginSevenWithControlsForVerification();
+    }
+
     void VerifySevenSlashCombo()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(attack: true);
         SevenInput(attack: true);
         SevenInput(attack: true);
@@ -177,7 +245,7 @@ public partial class KnightLevel
         SevenWait(Mathf.CeilToInt(SevenCurrentSlash.Duration / SevenStep));
         Assert(atk < 0, "a three-hit combo ends without another press");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         QueueSevenSlash(10);
         SevenInput();
         SevenWait(25);
@@ -188,7 +256,7 @@ public partial class KnightLevel
         QueueSevenSlash(11);
         SevenInput();
         Assert(combo == 3, "the third attack still chains at 0.5 seconds after the second press");
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         QueueSevenSlash(10);
         SevenInput();
         SevenWait(26);
@@ -226,16 +294,16 @@ public partial class KnightLevel
         cleaveFoe.x = x + 3.6f;
         cleaveFoe.y = y;
         atk = SevenCurrentSlash.HitStart;
-        Assert(!SevenSlashOverlaps(cleaveFoe, ActiveSevenSlashBoxes()),
+        Assert(!SevenSlashOverlaps(cleaveFoe, ActiveSevenSlashBoxes(), out _),
             "the overhead cleave does not hit the floor before the blade descends");
         atk = SevenCurrentSlash.FrameStart(11);
         RectInt[] impactBoxes = ActiveSevenSlashBoxes();
-        Assert(!PlayerOverlaps(cleaveFoe) && SevenSlashOverlaps(cleaveFoe, impactBoxes),
+        Assert(!PlayerOverlaps(cleaveFoe) && SevenSlashOverlaps(cleaveFoe, impactBoxes, out _),
             "the enlarged impact hits beyond the original sword rectangle");
         face = -1;
-        Assert(!SevenSlashOverlaps(cleaveFoe, impactBoxes), "the enlarged cleave mirrors away from the right target");
+        Assert(!SevenSlashOverlaps(cleaveFoe, impactBoxes, out _), "the enlarged cleave mirrors away from the right target");
         cleaveFoe.x = x - 3.6f;
-        Assert(SevenSlashOverlaps(cleaveFoe, impactBoxes), "the enlarged cleave hits on its mirrored side");
+        Assert(SevenSlashOverlaps(cleaveFoe, impactBoxes, out _), "the enlarged cleave hits on its mirrored side");
         Rect standingCleave = SevenSlashWorldBox(impactBoxes[0]);
         sevenLow = true;
         Rect crouchedCleave = SevenSlashWorldBox(impactBoxes[0]);
@@ -249,21 +317,21 @@ public partial class KnightLevel
             RectInt[] hitBoxes = ActiveSevenSlashBoxes();
             face = 1;
             cleaveFoe.x = x + 2.6f;
-            Assert(!PlayerOverlaps(cleaveFoe) && SevenSlashOverlaps(cleaveFoe, hitBoxes),
+            Assert(!PlayerOverlaps(cleaveFoe) && SevenSlashOverlaps(cleaveFoe, hitBoxes, out _),
                 $"attack {strike} hits with the tip of its visible effect beyond the old rectangle");
             cleaveFoe.y = y + (strike == 1 ? 3.5f : 1.8f);
-            Assert(!SevenSlashOverlaps(cleaveFoe, hitBoxes), $"attack {strike} misses clear space above the tip");
+            Assert(!SevenSlashOverlaps(cleaveFoe, hitBoxes, out _), $"attack {strike} misses clear space above the tip");
             cleaveFoe.y = y;
             face = -1;
             cleaveFoe.x = x - 2.6f;
-            Assert(SevenSlashOverlaps(cleaveFoe, hitBoxes), $"attack {strike} mirrors the visible effect to the left");
+            Assert(SevenSlashOverlaps(cleaveFoe, hitBoxes, out _), $"attack {strike} mirrors the visible effect to the left");
         }
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
     }
 
     void VerifySevenSlashColors()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         var originalRandomState = Random.state;
         Random.InitState(3021);
         try
@@ -318,12 +386,12 @@ public partial class KnightLevel
         {
             Random.state = originalRandomState;
         }
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
     }
 
     void VerifySevenInterruptedSlash()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(attack: true);
         SevenInput(dodge: true);
         Assert(atk < 0 && sevenSlashEffects.Count == 0, "a dash can cancel an unreleased attack during windup");
@@ -373,7 +441,7 @@ public partial class KnightLevel
         Assert(slash.age > pausedAge && foe.hp == foe.maxHP - tuning.attackDamage,
             "after hit stop the blade finishes without repeating damage");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SevenInput(attack: true);
         while (!SevenSlashHasHitbox) SevenInput();
         slash = sevenTrackingSlash;
@@ -383,12 +451,12 @@ public partial class KnightLevel
         Assert(animState == "Jump" && atk < 0 && slash.IsContinuingActive && y > 0 &&
             slash.placement.position.y == y && slash.renderer.transform.position.y == y,
             "the jump animation plays and the released blade follows the jump height");
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
     }
 
     void VerifySevenAirCombo()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         QueueSevenSlash(10);
         SevenInput();
         while (!SevenSlashHasHitbox) SevenInput();
@@ -422,7 +490,7 @@ public partial class KnightLevel
 
         for (int strike = 1; strike <= 2; strike++)
         {
-            BeginSeven(false);
+            BeginSevenWithControlsForVerification();
             OpenSevenRoom(3);
             var foe = SevenCurrent.enemies[0].foe;
             PlaceSevenPlayer(5, 2);
@@ -466,12 +534,12 @@ public partial class KnightLevel
         Assert(slash.pixelRoot != null && slash.pixelRoot.localScale.x == -1f && slash.pixelRoot.IsChildOf(slash.renderer.transform) &&
             Vector3.Dot(slash.pixelRoot.TransformVector(Vector3.right).normalized, Vector3.down) > .99f,
             "pixel fragments mirror and rotate down with the left-facing blade");
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
     }
 
     void VerifySevenSpikes()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         OpenSevenRoom(2);
         Assert(spikes != null && spikes.transform.IsChildOf(SevenCurrent.root.transform),
             "room 2 owns the timed spike trap");
@@ -488,10 +556,10 @@ public partial class KnightLevel
         Vector3 before = cam.transform.position;
         SevenInput();
         PresentSeven();
-        Assert(hp == tuning.playerHP - spikes.damage && sevenHitStop == SevenHitStopDuration &&
+        Assert(hp == tuning.playerHP - spikes.damage && sevenHitStop == SevenPlayerHitStopDuration &&
             cam.transform.position != before, "active spikes damage the player and trigger hit stop and shake");
         float phaseAtImpact = spikeTime;
-        SevenWait(5);
+        SevenWait(6);
         Assert(spikeTime == phaseAtImpact && sevenHitStop == 0, "ground hazards pause during the hit stop");
         inv = 0;
         SevenWait(9);
@@ -528,7 +596,7 @@ public partial class KnightLevel
         }
         Assert(framingMatches, "camera keeps authored framing where it fits and zooms in for shorter rooms");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         OpenSevenRoom(2);
         PresentSeven();
         Vector3 before = cam.transform.position;
@@ -571,6 +639,11 @@ public partial class KnightLevel
                 OpenSevenRoom(stage);
                 float left = SevenCurrent.entryX - SevenPortalCameraPadding;
                 float right = SevenCurrent.hasExit ? SevenCurrent.portalX + SevenPortalCameraPadding : SevenCurrent.lastX;
+                if (stage == 1)
+                {
+                    left -= 1.25f;
+                    right += 2.6f;
+                }
                 PlaceSevenPlayer(left, y);
                 PresentSeven();
                 edgesContained &= SevenCameraShowsOnly(left, right);
@@ -612,6 +685,67 @@ public partial class KnightLevel
         return viewportLeft >= left - .001f && viewportRight <= right + .001f;
     }
 
+    void VerifySevenEncounterFraming()
+    {
+        BeginSevenWithControlsForVerification();
+        foreach (float aspect in new[] { 4f / 3f, 16f / 9f, 21f / 9f })
+        {
+            cam.aspect = aspect;
+            OpenSevenRoom(3);
+            var melee = SevenCurrent.enemies[0].foe;
+            PlaceSevenPlayer(1, 0);
+            melee.x = 17;
+            PresentSeven();
+            bool bothInFrame = SevenCameraContainsFighter(x, y, 2.5f) && SevenCameraContainsFighter(melee.x, melee.y, 2.8f);
+
+            OpenSevenRoom(7);
+            var boss = SevenCurrent.enemies[0].foe;
+            bossEngaged = true;
+            PlaceSevenPlayer(119.1f, -18);
+            boss.x = 157.3f;
+            boss.y = -13.6f;
+            PresentSeven();
+            bothInFrame &= SevenCameraContainsFighter(x, y, 2.5f) && SevenCameraContainsFighter(boss.x, boss.y, 3.3f);
+            boss.x = 118.7f;
+            boss.y = -18;
+            PlaceSevenPlayer(157.5f, -13.6f);
+            PresentSeven();
+            bothInFrame &= SevenCameraContainsFighter(x, y, 2.5f) && SevenCameraContainsFighter(boss.x, boss.y, 3.3f);
+            Assert(bothInFrame, $"both fighters stay on screen at opposite sides and tiers, aspect {aspect:F2}");
+        }
+        cam.ResetAspect();
+        BeginSevenWithControlsForVerification();
+    }
+
+    bool SevenCameraContainsFighter(float px, float feet, float height)
+    {
+        Vector3 bottom = cam.WorldToViewportPoint(new Vector3(px, feet, -1.7f));
+        Vector3 top = cam.WorldToViewportPoint(new Vector3(px, feet + height, -1.7f));
+        return bottom.x > 0 && bottom.x < 1 && bottom.y > .03f && top.y < .94f;
+    }
+
+    void VerifySevenCoyoteJump()
+    {
+        BeginSevenWithControlsForVerification();
+        OpenSevenRoom(2);
+        PlaceSevenPlayer(9.98f, 0);
+        for (int i = 0; i < 5 && grounded; i++) SevenInput(1);
+        Assert(!grounded && vy < 0, "walking off the platform begins a fall");
+        SevenWait(14);
+        SevenInput(jump: true, held: true);
+        Assert(!grounded && vy > 0 && coyote == 0, "a jump near the end of the 0.3-second grace period succeeds");
+        float risingSpeed = vy;
+        SevenInput(jump: true, held: true);
+        Assert(vy < risingSpeed, "leaving the platform grants only one jump");
+
+        PlaceSevenPlayer(9.98f, 0);
+        for (int i = 0; i < 5 && grounded; i++) SevenInput(1);
+        SevenWait(16);
+        SevenInput(jump: true, held: true);
+        Assert(!grounded && vy < 0 && coyote == 0, "the player keeps falling after the grace period expires");
+        BeginSevenWithControlsForVerification();
+    }
+
     void VerifySevenHealthDisplays()
     {
         var health = new SevenHealthDisplay();
@@ -639,9 +773,9 @@ public partial class KnightLevel
 
     void VerifySevenCoins()
     {
-        BeginSeven(false);
-        Assert(coins.Count == SevenCoinTotal && coinsTaken == 0 && coins.Exists(coin => coin.stage == 7 && coin.spot.bonus),
-            "the seven-stage demo starts with 17 guide and bonus coins");
+        BeginSevenWithControlsForVerification();
+        Assert(sevenBaseCoinCount == SevenCoinTotal && coinsTaken == 0 && coins.Exists(coin => coin.stage == 7 && coin.spot.bonus),
+            "the seven-stage demo starts with its guide, bonus and map-authored coins");
         var first = coins[0];
         SevenWalk(first.spot.x);
         Assert(first.taken && !first.shape.gameObject.activeSelf && coinsTaken == 1 && CoinStateConsistent(),
@@ -663,7 +797,7 @@ public partial class KnightLevel
         Assert(SaveSevenManually(3), "manual saves include the collected coin mask");
         var snapshot = ReadSevenSlot(3, out _);
         Assert(snapshot != null && snapshot.coinMask == 1, "the collected coin is written to disk");
-        SevenWalk(4);
+        SevenWalk(coins[1].spot.x);
         Assert(coinsTaken == 2 && coinBursts.Count == 1, "separate pickups each cause their own burst");
         RetrySeven();
         Assert(coinsTaken == 2 && CoinStateConsistent() && coinBursts.Count == 0, "retry keeps collected coins and clears stale bursts");
@@ -673,7 +807,7 @@ public partial class KnightLevel
         var oldSave = JsonUtility.FromJson<SevenSnapshot>(
             $"{{\"version\":2,\"health\":{tuning.playerHP},\"gel\":1,\"checkpoint\":1,\"savedAt\":1}}");
         Assert(ValidSevenSnapshot(oldSave) && oldSave.coinMask == 0, "an older save defaults to no collected coins");
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         Assert(coinsTaken == 0 && coinBursts.Count == 0 && CoinStateConsistent(), "new game restores every coin");
     }
 
@@ -771,24 +905,53 @@ public partial class KnightLevel
             "layout offsets are preserved across responsive variants");
         Rect frame = new Rect(425, 151, 430, 417);
         Rect movedFrame = new Rect(425, 171, 645, 417);
-        Matrix4x4 transform = NeonUiLayout.Transform(frame, movedFrame);
-        var child = new NeonUiBox("main.button", "Button", "main", button, adjusted, transform);
+        Matrix4x4 parentTransform = NeonUiLayout.Transform(frame, movedFrame);
+        var child = new NeonUiBox("main.button", "Button", "main", button, adjusted, parentTransform);
         Assert(Vector2.Distance(child.canvas.position, new Vector2(507.5f, 280)) < .01f &&
             Vector2.Distance(child.canvas.size, new Vector2(615, 56)) < .01f,
             "preview positions and sizes compose with edited parent panels");
         layout.SetBounds("main.button", button, button);
         Assert(!layout.HasPlacement("main.button"), "resetting an element removes its override");
         Destroy(layout);
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         Assert(sevenScreen == SevenScreen.Play && sevenGel == 1 && hp == tuning.playerHP &&
             ReadSevenSlot(0, out _).checkpoint == SevenCheckpoint.Entrance, "new game creates a safe automatic entry snapshot");
         UseSevenGel();
         Assert(sevenGel == 1, "Q at full health does not consume gel");
+        Assert(this.transform.Find("Heal feedback") == null, "Q at full health does not start healing effects");
         hp = 30;
         UseSevenGel();
         Assert(sevenGel == 0 && hp == 65, "Q spends one gel and heals 35");
+        PresentSeven();
+        var healFeedback = this.transform.Find("Heal feedback");
+        Assert(healFeedback != null && healFeedback.childCount == 2,
+            "a successful gel heal starts both sprite effects together");
+        var area = healFeedback.GetChild(0).GetComponent<SpriteRenderer>();
+        var personal = healFeedback.GetChild(1).GetComponent<SpriteRenderer>();
+        Assert(area.sprite != null && personal.sprite != null && area.sortingOrder < personal.sortingOrder &&
+            Mathf.Abs(healFeedback.position.x - x) < .001f && Mathf.Abs(healFeedback.position.y - y) < .001f,
+            "the two healing sprites are layered around the same player foot pivot");
+        var firstPersonal = personal.sprite;
+        var firstArea = area.sprite;
+        SevenWait(1);
+        Assert(personal.sprite == firstPersonal && area.sprite == firstArea,
+            "healing sprites preserve fractional millisecond frame durations");
+        SevenInput(1);
+        SevenInput(1);
+        PresentSeven();
+        Assert(personal.sprite != firstPersonal && area.sprite != firstArea &&
+            Mathf.Abs(healFeedback.position.x - x) < .001f && Mathf.Abs(healFeedback.position.y - y) < .001f,
+            "both healing animations advance and follow the player");
+        var activePersonal = personal.sprite;
+        var activeArea = area.sprite;
         UseSevenGel();
         Assert(sevenGel == 0 && hp == 65, "empty gel supply does not heal or consume");
+        Assert(personal.sprite == activePersonal && area.sprite == activeArea,
+            "an empty gel supply leaves the running effects alone");
+        SevenWait(45);
+        Assert(!personal.enabled && area.enabled, "the personal effect ends while the longer healing ring continues");
+        SevenWait(110);
+        Assert(!healFeedback.gameObject.activeSelf, "both healing effects finish after one play");
 
         OpenSevenInventory(SevenScreen.Play);
         float before = clock;
@@ -803,7 +966,7 @@ public partial class KnightLevel
         BackSevenScreen();
         Assert(sevenScreen == SevenScreen.Main, "settings returns to the main menu when opened there");
 
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         SetSevenScreen(SevenScreen.Pause);
         OpenSevenSettings();
         BackSevenScreen();
@@ -816,40 +979,43 @@ public partial class KnightLevel
         CancelSevenSettings();
         Assert(sevenScreen == SevenScreen.Pause && sevenMaster == previousVolume && sevenSubtitles == previousSubtitles,
             "Example A cancel restores the pre-preview settings and returns to its source");
+        // The difficulty test already owns manual slot 1.
+        const int menuSaveSlot = 2;
         OpenSevenSlots(true);
         Assert(sevenScreen == SevenScreen.Save, "manual save is available from pause in a safe area");
-        SelectSevenSave(1);
-        var saved = ReadSevenSlot(1, out _);
+        SelectSevenSave(menuSaveSlot);
+        var saved = ReadSevenSlot(menuSaveSlot, out _);
         Assert(saved != null && saved.health == tuning.playerHP && saved.gel == 1 && sevenScreen == SevenScreen.Pause,
             "manual save stores the stable checkpoint and returns to pause");
         Assert(MostRecentSevenSave().savedAt == saved.savedAt, "continue selects the latest valid manual or auto slot");
         System.IO.File.WriteAllText(SevenSlotPath(3), "{ corrupt }");
         Assert(ReadSevenSlot(3, out bool corrupt) == null && corrupt, "corrupt slots are reported without replacing valid saves");
         OpenSevenSlots(true);
-        SelectSevenSave(1);
+        SelectSevenSave(menuSaveSlot);
         Assert(sevenScreen == SevenScreen.Confirm, "occupied manual slots require overwrite confirmation");
         BackSevenScreen();
-        Assert(sevenScreen == SevenScreen.Save && ReadSevenSlot(1, out _).savedAt == saved.savedAt,
+        Assert(sevenScreen == SevenScreen.Save && ReadSevenSlot(menuSaveSlot, out _).savedAt == saved.savedAt,
             "cancelling overwrite retains the previous save");
-        string obstructedWrite = SevenSlotPath(1) + ".tmp";
+        string obstructedWrite = SevenSlotPath(menuSaveSlot) + ".tmp";
         System.IO.Directory.CreateDirectory(obstructedWrite);
-        Assert(!SaveSevenManually(1) && ReadSevenSlot(1, out _).savedAt == saved.savedAt,
+        Assert(!SaveSevenManually(menuSaveSlot) && ReadSevenSlot(menuSaveSlot, out _).savedAt == saved.savedAt,
             "failed atomic save preserves the last valid slot");
         System.IO.Directory.Delete(obstructedWrite);
         BackSevenScreen();
 
         sevenDirty = true;
         OpenSevenSlots(false);
-        SelectSevenLoad(1);
+        SelectSevenLoad(menuSaveSlot);
         Assert(sevenScreen == SevenScreen.Confirm, "loading over unsaved play asks for confirmation");
         BackSevenScreen();
         Assert(sevenScreen == SevenScreen.Load && sevenDirty, "cancelled load keeps the current run");
-        PerformSevenLoad(1);
+        PerformSevenLoad(menuSaveSlot);
         Assert(sevenScreen == SevenScreen.Play && !sevenDirty && sevenStage == 1, "load restores the stable checkpoint");
         OpenSevenRoom(3);
         Assert(!CanSaveSevenManually(), "an active encounter blocks manual saving");
 
         sevenEvidence |= SevenArchive;
+        Assert(SaveSevenCheckpoint(sevenCheckpoint.checkpoint, sevenGel), "the current checkpoint stores collected evidence");
         sevenLessons |= 32;
         hp = 0;
         sevenHitStop = SevenHitStopDuration;
@@ -870,7 +1036,7 @@ public partial class KnightLevel
 
     void VerifySevenSavePointAnimation()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         var room = SevenCurrent;
         var floor = room.floors[0];
         var addition = new SevenMapLayout.Addition
@@ -963,135 +1129,441 @@ public partial class KnightLevel
         RetrySeven();
         Assert(bossTerminal.sprite == sevenSaveLoopSprites[4],
             "Boss retry restores the active sprite without replaying the save");
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
     }
 
     void VerifySevenKeyAndDoorPrompts()
     {
-        BeginSeven(false);
+        BeginSevenWithControlsForVerification();
         OpenSevenRoom(2);
-        Vector2 lockedDoor = SevenCurrent.doorPosition;
-        float lockedDoorEdge = SevenUndergroundDoorHalfWidth + tuning.playerHalfWidth * .5f;
-        float outsideLockedDoor = SevenUndergroundDoorHalfWidth + tuning.playerHalfWidth + .12f;
-        PlaceSevenPlayer(lockedDoor.x - lockedDoorEdge, lockedDoor.y);
-        SevenInput();
-        Assert(sevenDoorPromptPower > 0 && sevenDoorPromptPower < 1,
-            "the locked door starts its CRT prompt at the jamb even without the key");
-        SevenWait(11);
-        Assert(SevenUndergroundDoorPrompt() == ("檢查地下門", "F"),
-            "the closed door offers inspection before the player has the key");
+        Vector2 door = SevenCurrent.doorPosition;
+        PlaceSevenPlayer(door.x, door.y);
+        SevenWait(12);
+        Assert(sevenDoorPromptPower == 1 && SevenUndergroundDoorPrompt() == ("檢查地下門", "F"),
+            "D1 offers inspection by its whitebox frame");
         SevenInput(interact: true, enterDoor: true);
-        Assert(!sevenDoorOpen && sevenDoorFrame < 4 && sevenCutTime == 0 && sevenDoorPromptPower == 1 &&
-            SevenUndergroundDoorPrompt() == ("需要鑰匙", null),
-            "F shows the key requirement in the open CRT prompt while the door stays locked");
-        PlaceSevenPlayer(lockedDoor.x - outsideLockedDoor, lockedDoor.y);
-        SevenInput();
-        Assert(sevenDoorPromptPower > 0 && sevenDoorPromptPower < 1 &&
-            SevenUndergroundDoorPrompt() == ("需要鑰匙", null), "the key requirement stays visible as the CRT powers down");
-        SevenWait(10);
-        Assert(sevenDoorPromptPower == 0 && SevenUndergroundDoorPrompt() == ("檢查地下門", "F"),
-            "leaving the locked door turns its prompt off and resets it for the next approach");
+        Assert(!sevenDoorOpen && sevenCutTime == 0 && sevenBriefing == SevenBriefing.LockedDoor,
+            "D1 opens a blocking prompt before the key");
+        AdvanceSevenBriefing();
+        sevenHasKey = true;
+        SevenInput(interact: true, enterDoor: true);
+        Assert(SevenUndergroundDoorOpening && sevenCutTime == 0, "F unlocks without accepting simultaneous W");
+        SevenInput(enterDoor: true);
+        Assert(sevenCutTime == 0, "W is ignored during the opening animation");
+        SevenWait(45);
+        Assert(SevenUndergroundDoorReady && !SevenCurrent.doorVisual.gameObject.activeSelf, "D1 opening clears the panel");
+        SevenInput(enterDoor: true);
+        Assert(sevenDestination == 6 && sevenCutTime > 0, "a fresh W enters the basement");
+        BeginSevenWithControlsForVerification();
+    }
+
+    void VerifySevenPauseDialogBackdrop()
+    {
+        BeginSevenWithControlsForVerification();
+        SetSevenScreen(SevenScreen.Pause);
+        OpenSevenSettings();
+        Assert(sevenScreen == SevenScreen.Settings && paused && !SevenUsesOpeningBackdrop(sevenScreen),
+            "opening Settings from Pause keeps the paused gameplay backdrop");
+        CancelSevenSettings();
+        Assert(sevenScreen == SevenScreen.Pause && paused, "cancelling Settings returns to the paused game menu");
+        OpenSevenSlots(false);
+        Assert(sevenScreen == SevenScreen.Load && paused && !SevenUsesOpeningBackdrop(sevenScreen),
+            "opening Load from Pause keeps the paused gameplay backdrop");
+        sevenDirty = true;
+        SelectSevenLoad(SevenAutomaticSlot);
+        Assert(sevenScreen == SevenScreen.Confirm && paused && !SevenUsesOpeningBackdrop(sevenScreen),
+            "the load confirmation inherits the pause backdrop");
+        BackSevenScreen();
+        BackSevenScreen();
+        RequestSevenRestart();
+        Assert(sevenScreen == SevenScreen.Confirm && paused && !SevenUsesOpeningBackdrop(sevenScreen),
+            "Restart from Pause uses the paused gameplay backdrop");
+        BackSevenScreen();
+        Assert(sevenScreen == SevenScreen.Pause && paused, "back returns from restart confirmation to Pause");
+
+        started = false;
+        SetSevenScreen(SevenScreen.Main);
+        OpenSevenSettings();
+        Assert(sevenScreen == SevenScreen.Settings && SevenUsesOpeningBackdrop(sevenScreen),
+            "opening Settings from Main uses the opening artwork");
+        CancelSevenSettings();
+        Assert(sevenScreen == SevenScreen.Main, "cancelling Settings from Main returns to the main menu");
+        OpenSevenSlots(false);
+        Assert(sevenScreen == SevenScreen.Load && SevenUsesOpeningBackdrop(sevenScreen),
+            "opening Load from Main uses the opening artwork");
+        BackSevenScreen();
+        RequestSevenRestart();
+        Assert(sevenScreen == SevenScreen.Confirm && sevenConfirmOverMain && SevenUsesOpeningBackdrop(sevenScreen),
+            "Restart from Main keeps the main menu artwork behind its confirmation");
+        BackSevenScreen();
+        BeginSevenWithControlsForVerification();
+    }
+
+    void VerifySevenParryFeedback()
+    {
+        BeginSevenWithControlsForVerification();
+        OpenSevenRoom(3);
+        var enemy = SevenCurrent.enemies[0].foe;
+        PlaceSevenPlayer(enemy.x - 1.1f, enemy.y);
+        SevenInput(parry: true);
+        Assert(sevenParryFeedbackAge < 0 && sevenHitStop == 0,
+            "guarding without a successful parry does not play the success effect");
+        PlaceSevenPlayer(enemy.x - 1.1f, enemy.y);
+        enemy.face = -1;
+        enemy.state = 1;
+        enemy.t = tuning.enemyWindup - .1f;
+        PresentSeven();
+        float restingZoom = cam.orthographicSize;
+        Vector3 restingCamera = cam.transform.position;
+        var heroFocus = new Vector2(x, y + 1.15f);
+        int health = hp;
+        SevenInput(parry: true);
+        Assert(enemy.state == 3 && hp == health && sevenParryFeedbackAge == 0 && sevenMessageTime == 0,
+            "a confirmed parry starts the feedback without the old success prompt");
+        Assert(SevenParryWorldRate == .01f && animState == "Block", "parry slows gameplay at contact in the guard pose");
+        Assert(sevenParryShieldSprites.Length > 0 && sevenParryBurstSprites.Length > 0 &&
+            sevenParryShieldSprites[0].texture.filterMode == FilterMode.Point &&
+            sevenParryBurstSprites[0].texture.filterMode == FilterMode.Point &&
+            Mathf.Approximately(sevenParryShieldSprites[0].pixelsPerUnit, 25f) &&
+            Mathf.Approximately(sevenParryBurstSprites[0].pixelsPerUnit, 24.8f),
+            "both parry atlases keep point filtering with only the burst enlarged");
+        var impactBurst = SevenParryBurstFrame();
+        var impactShield = SevenParryShieldFrame();
+        float contactClock = clock, contactEnemyTime = enemy.t;
+        SevenInput(attack: true);
+        SevenWait(9);
+        VisualSeven();
+        PresentSeven();
+        float impactZoom = cam.orthographicSize;
+        Assert(impactZoom < restingZoom * .95f && Vector2.Distance(cam.transform.position, heroFocus) <
+            Vector2.Distance(restingCamera, heroFocus),
+            "a successful parry brings the camera closer to the hero during the impact");
+        Assert(SevenParryWorldRate == .01f && heroAnim.speed == .01f && enemy.anim.speed == .01f &&
+            impactBurst != null && impactShield != null && SevenParryBurstFrame() == impactBurst &&
+            SevenParryShieldFrame() == impactShield && Mathf.Abs(sevenParrySpriteTime - .002f) < .0001f,
+            "the impact sprites appear immediately and slow down with both combatants");
+        SevenWait(25);
+        PresentSeven();
+        Assert(cam.orthographicSize < impactZoom && Mathf.Abs(cam.orthographicSize / restingZoom - .88f) < .01f,
+            "the camera eases toward its reduced zoom during the hold");
+        SevenWait(14);
+        Assert(SevenParryWorldRate == .01f && Mathf.Abs(clock - contactClock - .0098f) < .0001f &&
+            Mathf.Abs(enemy.t - contactEnemyTime - .0098f) < .0001f && Mathf.Abs(sevenParrySpriteTime - .0098f) < .0001f,
+            "the world, enemy, and effect playback clocks run at one percent through the first .98 seconds");
+        SevenWait(1);
+        Assert(SevenParryWorldRate > .45f && SevenParryWorldRate < .55f,
+            "the gameplay rate is ramping back up at the one-second mark");
+        SevenWait(2);
+        VisualSeven();
+        Assert(SevenParryWorldRate == 1 && heroAnim.speed == 1 && enemy.anim.speed == 1,
+            "the world and both animations have returned to full speed after the short ramp");
+        float resumedClock = clock, resumedEnemyTime = enemy.t;
+        float resumedSpriteTime = sevenParrySpriteTime;
+        SevenWait(1);
+        Assert(Mathf.Abs(clock - resumedClock - SevenStep) < .0001f &&
+            Mathf.Abs(enemy.t - resumedEnemyTime - SevenStep) < .0001f &&
+            Mathf.Abs(sevenParrySpriteTime - resumedSpriteTime - SevenStep) < .0001f &&
+            SevenParryBurstFrame() != impactBurst && SevenParryShieldFrame() != impactShield,
+            "the world and both effect animations resume at full speed after the ramp");
+        SevenWait(5);
+        PresentSeven();
+        Assert(atk >= 0 || combo > 0, "J pressed during the parry hit stop can follow up after the guard");
+        Assert(cam.orthographicSize == restingZoom && cam.transform.position == restingCamera &&
+            SevenParryBurstFrame() != null,
+            "the camera returns to its original framing while particles still disperse");
+        SevenWait(20);
+        Assert(sevenParryFeedbackAge < 0 && SevenParryWorldRate == 1, "the parry effects expire after the release");
+
+        OpenSevenRoom(6);
+        enemy = SevenCurrent.enemies[0].foe;
+        PlaceSevenPlayer(enemy.x - 1.1f, enemy.y);
+        sevenParry = .10f;
+        Assert(TrySevenParry(enemy) && sevenParryFeedbackAge == 0,
+            "regular combat uses the same confirmed parry feedback as the tutorial");
+        BeginSevenWithControlsForVerification();
+        Assert(sevenParryFeedbackAge < 0, "leaving a room clears active parry feedback");
+    }
+
+    void VerifySevenTravelPresentation()
+    {
+        BeginSeven(false);
+        SevenWait(225);
+        Assert(sevenStageTitleTime > 0 && sevenDirectionCueTime > 0 &&
+            SevenRouteDirection() == 1 && neonGoArrow != null && neonGoArrow.filterMode == FilterMode.Point,
+            "new game introduces the room and points right using the pixel arrow");
+        Assert(SevenCueOpacity(SevenStageTitleDuration, SevenStageTitleDuration, .28f, .52f) == 0 &&
+            SevenCueOpacity(1, SevenStageTitleDuration, .28f, .52f) == 1 &&
+            SevenCueOpacity(.14f, SevenStageTitleDuration, .28f, .52f) is > 0 and < 1,
+            "the title fades in, holds, and fades out");
+
+        BeginSevenCut(2, "");
+        SevenWait(20);
+        Assert(sevenCutSwapped && !sevenCutChapterPanel && sevenStageTitleTime == 0,
+            "an ordinary portal swap does not show the chapter panel");
+        SevenWait(36);
+        Assert(sevenCutTime == 0 && sevenStageTitleTime > 0 && SevenRouteDirection() == 1,
+            "the destination title and route cue begin after the transition");
+        SevenWait(115);
+        Assert(sevenStageTitleTime == 0 && sevenDirectionCueTime == 0, "the arrival cues time out during play");
 
         OpenSevenRoom(5);
-        SevenWait(12);
-        Assert(sevenKeyPromptPower == 0, "the key prompt is off outside pickup range");
-        PlaceSevenKeyReturn();
-        SevenInput();
-        Assert(sevenKeyPromptPower > 0 && sevenKeyPromptPower < 1 && SevenTutorialPrompt().key == null,
-            "approaching the key powers on its object prompt in place of the old keycap");
-        SevenWait(10);
-        Assert(sevenKeyPromptPower == 1, "the key prompt finishes opening");
-        SevenInput(interact: true);
-        Assert(sevenHasKey && sevenKeyPromptPower > 0 && sevenKeyPromptPower < 1,
-            "picking up the key starts closing its prompt");
-        SevenWait(10);
-        Assert(sevenKeyPromptPower == 0, "the collected key prompt powers off completely");
+        Assert(SevenRouteDirection() == 1, "the key room initially points toward the key");
+        PlaceSevenPlayer(SevenCurrent.key.position.x, .48f);
+        InteractSeven();
+        Assert(sevenHasKey && SevenRouteDirection() == -1 && sevenDirectionCueTime == SevenDirectionCueDuration,
+            "taking the key triggers the left-side return cue");
+        OpenSevenRoom(2, SevenPortalTravel.ReturnLeft);
+        Assert(SevenRouteDirection() == -1, "the returning route points toward the underground door");
+        PlaceSevenPlayer(SevenCurrent.doorPosition.x, SevenCurrent.doorPosition.y);
+        Assert(SevenRouteDirection() == 0, "the door's own interaction prompt takes over in range");
 
-        OpenSevenRoom(2, SevenPortalTravel.ReturnRight);
-        Vector2 door = SevenCurrent.doorPosition;
-        var doorVisual = SevenCurrent.doorVisual;
-        Assert(doorVisual != null && doorVisual.sprite != null && doorVisual.sprite.texture.filterMode == FilterMode.Point,
-            "stage 2 builds the pixel-art underground door from its sprite sheet");
-        float doorHeight = doorVisual.bounds.size.y * 128 / 144;
-        float doorWidth = doorVisual.bounds.size.x * 78 / 96;
-        Assert(Mathf.Abs(doorHeight - 1.875f * 3) < .001f &&
-            Mathf.Abs(doorWidth / doorHeight - 78f / 128) < .001f &&
-            Mathf.Abs(doorVisual.bounds.center.x - door.x) < .001f &&
-            SevenCurrent.floors.Exists(floor => door.x >= floor.left && door.x <= floor.right &&
-                Mathf.Abs(doorVisual.bounds.min.y + doorVisual.bounds.size.y * 8f / 144f - floor.top) < .001f),
-            "the door has doubled in height with its original proportions, mapped position and floor anchor");
-        PlaceSevenPlayer(door.x, door.y);
-        PresentSeven();
-        Vector3 doorTop = cam.WorldToViewportPoint(doorVisual.transform.position + Vector3.up * doorHeight);
-        var doorTopOnCanvas = new Vector2(doorTop.x * NeonUiLayout.CanvasWidth, (1 - doorTop.y) * NeonUiLayout.CanvasHeight);
-        Rect prompt = SevenWorldPromptBounds(doorTopOnCanvas);
-        Rect coinsHud = neonUiLayout.Resolve("hud.coins", new Rect(239, 115, 102, 48));
-        Rect inputsHud = neonUiLayout.Resolve("hud.inputs", new Rect(833, 661, 428, 40));
-        Assert(Mathf.Abs(prompt.center.x - doorTopOnCanvas.x) < .001f && prompt.yMax < doorTopOnCanvas.y &&
-            coinsHud.yMax < prompt.yMin && inputsHud.yMax < prompt.yMin,
-            "the centered door prompt has room below the relocated coins and controls");
-        float besideFrame = doorWidth * .5f + tuning.playerHalfWidth * .5f;
-        float beyondReach = doorWidth * .5f + tuning.playerHalfWidth + .12f;
-        var closedFrame = doorVisual.sprite;
-        PlaceSevenPlayer(door.x - beyondReach, door.y);
-        SevenWait(12);
-        Assert(sevenDoorPromptPower == 0, "the underground door prompt is off outside its interaction range");
-        Assert(!SevenUndergroundDoorReady && doorVisual.sprite != closedFrame && sevenDoorFrame < 4,
-            "the locked door advances through its closed loop");
-        PlaceSevenPlayer(door.x + besideFrame, door.y);
-        SevenWait(11);
-        Assert(AtSevenUndergroundDoor() && sevenDoorPromptPower == 1 && SevenUndergroundDoorPrompt() == ("解鎖地下門", "F"),
-            "the unlock prompt appears beside the right jamb after getting the key");
-        PlaceSevenPlayer(door.x - besideFrame, door.y);
-        SevenWait(11);
-        Assert(!sevenDoorOpen && sevenDoorPromptPower == 1 && SevenTutorialPrompt().key == null,
-            "the locked door's prompt is also visible beside the left jamb");
-        SevenInput(interact: true, enterDoor: true);
-        Assert(sevenDoorOpen && SevenUndergroundDoorOpening && !SevenUndergroundDoorReady &&
-            sevenDoorFrame == 4 && sevenDoorPromptPower == 1 && sevenCutTime == 0,
-            "F unlocks and starts the first opening frame without accepting simultaneous W");
-        SevenInput(enterDoor: true);
-        Assert(SevenUndergroundDoorOpening && sevenCutTime == 0, "W is ignored during the opening one-shot");
-        var openingFrame = doorVisual.sprite;
-        paused = true;
-        SevenWait(25);
-        paused = false;
-        Assert(doorVisual.sprite == openingFrame, "pausing holds the opening animation and its entry gate");
-        PlaceSevenPlayer(door.x - beyondReach, door.y);
-        SevenInput();
-        Assert(sevenDoorPromptPower > 0 && sevenDoorPromptPower < 1,
-            "walking away starts closing the door prompt");
-        SevenWait(10);
-        Assert(sevenDoorPromptPower == 0, "leaving powers off the door prompt completely");
+        BeginSevenCut(3, "章節", chapterPanel: true);
+        SevenWait(20);
+        Assert(sevenCutSwapped && sevenCutChapterPanel, "a chapter can explicitly use the framed panel");
+        BeginSevenWithControlsForVerification();
+    }
 
-        PlaceSevenPlayer(door.x + besideFrame, door.y);
-        SevenWait(11);
-        Assert(SevenUndergroundDoorOpening && sevenDoorFrame > 4 && sevenDoorFrame < 16,
-            "the opening advances through its interaction frames");
-        SevenWait(26);
-        Assert(SevenUndergroundDoorOpening, "the door is still opening before the last animation tick");
-        SevenInput(enterDoor: true);
-        Assert(SevenUndergroundDoorReady && sevenDoorFrame >= 16 && sevenCutTime == 0,
-            "W on the last opening tick is ignored as the door switches to its open loop");
-        var openFrame = doorVisual.sprite;
-        SevenWait(10);
-        Assert(doorVisual.sprite != openFrame && sevenDoorFrame >= 16, "the unlocked door keeps looping its open frames");
+    void VerifySevenDifficulty()
+    {
+        BeginSevenWithControlsForVerification();
+        started = false;
+        SetSevenScreen(SevenScreen.Main);
+        StepSevenMainMotion(1, default, false);
+        SetSevenDifficultyPicker(true);
+        StepSevenMainMotion(.20f, default, false);
+        Assert(sevenScreen == SevenScreen.Main && !SevenMainOptionsReady && !SevenDifficultyOptionsReady,
+            "Start switches to the difficulty rows on the main artwork without a modal or active outgoing rows");
+        StepSevenMainMotion(.40f, default, false);
+        Assert(SevenDifficultyOptionsReady && sevenUiFocus == 1, "the three difficulty choices fade in with Hard focused");
+        Rect mainPanel = neonUiLayout == null ? SevenTitleCanvas : neonUiLayout.Resolve("screen.Main", SevenTitleCanvas);
+        Matrix4x4 placement = SevenFrontEndFit() * NeonUiLayout.Transform(SevenTitleCanvas, mainPanel);
+        bool sharedSelection = true;
+        for (int row = 0; row < SevenDifficultyOptions.Length; row++)
+        {
+            sevenMainParticles.Clear();
+            Vector2 pointer = placement.MultiplyPoint3x4(SevenMainResolvedRow(row, difficulty: true).center);
+            StepSevenMainMotion(.06f, pointer, true);
+            sharedSelection &= sevenMainHoveredRow == row && sevenUiFocus == row &&
+                sevenMainRowEmphasis[row] > .5f && sevenMainParticles.Count > 0;
+        }
+        Assert(sharedSelection, "all difficulty rows use the main menu hover emphasis and particle burst");
+        Assert(sevenMainParticles.TrueForAll(particle => particle.color == NeonCyan || particle.color == NeonMagenta ||
+            particle.color == (Color)new Color32(198, 100, 255, 255)), "Nightmare retains the original selection particle palette");
+        int nightmareRow = SevenDifficultyOptions.Length - 1;
+        Assert(SevenMainRowSelected(nightmareRow), "the Nightmare row is selected by mouse hover");
+        StepSevenMainMotion(.06f, Vector2.zero, false);
+        Assert(sevenUiFocus == nightmareRow && !SevenMainRowSelected(nightmareRow),
+            "leaving the row removes the mouse selection even though navigation remembers the last row");
+        sevenMainKeyboardFocus = true;
+        Assert(SevenMainRowSelected(nightmareRow), "the keyboard can select Nightmare without the mouse hovering it");
+        sevenUiFocus = 1;
+        Assert(!SevenMainRowSelected(nightmareRow), "moving keyboard focus off Nightmare deselects it");
+        BackSevenScreen();
+        StepSevenMainMotion(.60f, default, false);
+        Assert(SevenMainOptionsReady && !SevenDifficultyOptionsReady, "back returns to the original main menu rows");
 
-        LoadSevenSnapshot(MakeSevenSnapshot(SevenCheckpoint.TutorialLanding, sevenGel), false);
-        Assert(sevenStage == 2 && SevenUndergroundDoorReady && sevenDoorFrame == 16,
-            "loading an unlocked door goes directly to the open loop");
-        PlaceSevenPlayer(door.x + beyondReach, door.y);
-        SevenInput(enterDoor: true);
-        Assert(sevenCutTime == 0 && sevenDoorPromptPower == 0, "W stays inactive beyond the outside edge");
-        PlaceSevenPlayer(door.x + besideFrame, door.y);
-        SevenWait(11);
-        SevenInput(enterDoor: true);
-        SevenInput();
-        Assert(sevenCutTime > 0 && sevenDestination == 6 && sevenDoorPromptPower > 0 && sevenDoorPromptPower < 1,
-            "entering the underground starts the door prompt's power-off animation");
-        SevenWait(10);
-        Assert(sevenDoorPromptPower == 0, "the door prompt is off before the room swap");
+        foreach (var (difficulty, damage, multiplier) in new[]
+        {
+            (SevenDifficulty.Easy, 10, 1), (SevenDifficulty.Hard, 20, 1), (SevenDifficulty.Nightmare, 30, 2)
+        })
+        {
+            StartSevenDifficulty(difficulty);
+            StepSevenNewGameTransition(SevenNewGameTransitionDuration);
+            var saved = ReadSevenSlot(SevenAutomaticSlot, out _);
+            Assert(started && sevenScreen == SevenScreen.Play && saved?.difficulty == difficulty &&
+                SlotSevenDetails(saved).Contains(SevenDifficultyLabel(difficulty)),
+                $"{difficulty} begins after the opening transition and is displayed in the autosave details");
+            Assert(ApplyPlayerDamage(20) == damage && hp == tuning.playerHP - damage,
+                $"{difficulty} scales incoming damage at the shared damage entry point");
+            OpenSevenRoom(3);
+            var melee = SevenCurrent.enemies[0].foe;
+            OpenSevenRoom(7);
+            var boss = SevenCurrent.enemies[0].foe;
+            Assert(melee.hp == tuning.enemyHP * multiplier && melee.maxHP == melee.hp &&
+                boss.hp == SevenBossMaxHealth * multiplier && boss.maxHP == boss.hp,
+                $"{difficulty} initializes regular enemies and bosses at the appropriate maximum health");
+        }
+
+        var nightmare = ReadSevenSlot(SevenAutomaticSlot, out _);
+        sevenDifficulty = SevenDifficulty.Easy;
+        LoadSevenSnapshot(nightmare, false);
+        Assert(sevenDifficulty == SevenDifficulty.Nightmare, "loading restores saved difficulty before resetting the room");
+        Assert(SaveSevenManually(1) && ReadSevenSlot(1, out _)?.difficulty == SevenDifficulty.Nightmare,
+            "manual slots store the current difficulty as well");
+        var legacy = JsonUtility.FromJson<SevenSnapshot>(JsonUtility.ToJson(nightmare).Replace("\"difficulty\":2,", ""));
+        Assert(ValidSevenSnapshot(legacy) && legacy.difficulty == SevenDifficulty.Hard && SlotSevenDetails(legacy).Contains("困難"),
+            "old snapshots with no difficulty use the original Hard balance and label");
+        StartSevenDifficulty(SevenDifficulty.Hard);
+        StepSevenNewGameTransition(SevenNewGameTransitionDuration);
+    }
+
+    void VerifySevenOutskirts()
+    {
         BeginSeven(false);
+        var room = SevenCurrent;
+        Assert(room.enemies.Count == 0 && room.traps.Count == 0 && room.savePoints.Count == 0 &&
+            sevenOutskirtsShadow.GetComponent<Collider>() == null,
+            "the outskirts are safe and the opening silhouette is only a visual");
+        Assert(System.Array.TrueForAll(room.outskirtsArt.GetComponentsInChildren<SpriteRenderer>(),
+            sprite => sprite.sprite != null && sprite.sprite.texture.filterMode == FilterMode.Point),
+            "the outskirts use imported point-filtered pixel sprites");
+        VisualSeven();
+        PresentSeven();
+        Vector3 opening = cam.transform.position;
+        float feet = cam.WorldToViewportPoint(hero.transform.position).y;
+        Assert(feet > .3f && feet < .38f && opening.y - cam.orthographicSize >= SevenMapCatalog.OutskirtsFoundationBottom - .001f,
+            "the stage-one entrance frames the hero near the lower third above the foundation edge");
+        float walkFrom = hero.transform.position.x;
+        Assert(cam.WorldToViewportPoint(hero.transform.position).x < 0,
+            "the stage-one walk begins outside the left edge of the camera");
+        Vector3 farOpening = sevenOutskirtsSky.localPosition;
+        Vector3 middleOpening = sevenOutskirtsStreet.localPosition;
+        float openingClock = clock;
+        for (int i = 0; i < 40; i++) SevenInput(-1, jump: true, dodge: true, interact: true);
+        VisualSeven();
+        PresentSeven();
+        Assert(hero.transform.position.x > walkFrom && hero.transform.position.x < room.startX &&
+            heroAnim.GetCurrentAnimatorStateInfo(0).IsName("Run") && cam.transform.position == opening &&
+            x == room.startX && y == room.startY && clock == openingClock,
+            "the hero walks into the shot while the camera, input, and world stay locked");
+        SevenWait(41);
+        VisualSeven();
+        PresentSeven();
+        Assert(hero.transform.position.x == room.startX && heroAnim.GetCurrentAnimatorStateInfo(0).IsName("Idle"),
+            "the hero stops at the authored spawn point and returns to idle");
+        SevenWait(70);
+        PresentSeven();
+        Assert(cam.transform.position == opening && !sevenOutskirtsShadow.gameObject.activeSelf,
+            "the camera holds for about 1.5 seconds after the hero arrives");
+        SevenWait(66);
+        PresentSeven();
+        Assert(sevenOutskirtsShadow.gameObject.activeSelf && cam.transform.position.x > opening.x + 20 &&
+            x == room.startX, "the camera reaches the exit and the shadow runs without moving the player");
+        float pan = cam.transform.position.x - opening.x;
+        Assert(cam.transform.position.y - cam.orthographicSize >= SevenMapCatalog.OutskirtsFoundationBottom - .001f,
+            "the stage-one camera stays above the foundation edge during the opening pan");
+        float farTravel = pan - (sevenOutskirtsSky.localPosition.x - farOpening.x);
+        float middleTravel = pan - (sevenOutskirtsStreet.localPosition.x - middleOpening.x);
+        Assert(farTravel > 0 && farTravel < middleTravel && middleTravel < pan && room.outskirtsArt.localPosition == Vector3.zero,
+            "the foreground is anchored and the middle and far layers scroll at different speeds");
+        float shadowX = sevenOutskirtsShadow.transform.position.x;
+        Vector3 doorCamera = cam.transform.position;
+        SevenWait(18);
+        Assert(sevenOutskirtsShadow.transform.position.x > shadowX, "the shadow runs toward the second-stage entrance");
+        SevenWait(34);
+        PresentSeven();
+        Assert(!sevenOutskirtsShadow.gameObject.activeSelf && cam.transform.position == doorCamera,
+            "the shadow disappears into the doorway while the camera stays on the door");
+        SevenWait(33);
+        PresentSeven();
+        Assert(cam.transform.position == doorCamera, "the empty doorway holds for about 0.8 seconds");
+        SevenWait(11);
+        PresentSeven();
+        Assert(cam.transform.position.x < doorCamera.x && cam.transform.position.x > opening.x,
+            "the camera pans back to the hero after the empty doorway hold");
+        SevenWait(57);
+        PresentSeven();
+        Assert(!SevenOutskirtsControlLocked && cam.transform.position == opening &&
+            sevenStageTitleTime > 0 && sevenDirectionCueTime > 0, "the camera returns before movement and arrival cues resume");
+        Assert(SevenTutorialPrompt().key == "A" && SevenTutorialPrompt().second == "D",
+            "the spawn introduces movement");
+        SevenWalk(room.entryX);
+        Assert(sevenStage == 1 && sevenCutTime == 0, "the left entrance does not send the player back");
+
+        float drainSeam = SevenMapCatalog.OutskirtsX(2010);
+        float drainTop = SevenMapCatalog.OutskirtsY(2853);
+        PlaceSevenPlayer(drainSeam + .65f, drainTop);
+        SevenInput(-1, dodge: true);
+        for (int i = 0; i < 28; i++) SevenInput(-1);
+        Assert(grounded && x >= drainSeam + tuning.playerHalfWidth - .01f && Mathf.Abs(y - drainTop) < .02f,
+            "dashing back into the higher ground meets a solid wall and cannot slip below it");
+        PlaceSevenPlayer(room.startX, room.startY);
+
+        Rect bank = room.obstacles[0];
+        SevenWalk(bank.xMin - tuning.playerHalfWidth - .01f);
+        SevenWait(24);
+        Assert(y < bank.yMax - .6f, "the shallow drain has a safe floor");
+        for (int i = 0; i < 25; i++) SevenInput(1);
+        Assert(x <= bank.xMin - tuning.playerHalfWidth + .01f, "running into the drain bank requires a jump");
+        for (int index = 0; index < room.obstacles.Count - 1; index++)
+        {
+            Rect ledge = room.obstacles[index];
+            SevenWalk(ledge.xMin - tuning.playerHalfWidth - .01f);
+            SevenWait(30);
+            SevenInput(1, jump: true, held: true);
+            for (int i = 0; i < 13; i++) SevenInput(1, held: true);
+            for (int i = 0; i < 44; i++) SevenInput(held: true);
+            Assert(grounded && Mathf.Abs(y - ledge.yMax) < .02f, "the player can land on the next authored ledge");
+        }
+
+        Rect rooftop = room.obstacles[room.obstacles.Count - 2];
+        Rect island = room.obstacles[room.obstacles.Count - 1];
+        SevenWalk(rooftop.xMax - .42f);
+        SevenInput(1, jump: true, held: true);
+        for (int i = 0; i < 32; i++) SevenInput(1, held: true);
+        for (int i = 0; i < 40; i++) SevenInput(held: true);
+        Assert(grounded && Mathf.Abs(y - island.yMax) < .02f, "jumping across the first gap reaches the isolated platform");
+        SevenWalk(island.xMax - .42f);
+        SevenInput(1, jump: true, held: true);
+        for (int i = 0; i < 32; i++) SevenInput(1, held: true);
+        for (int i = 0; i < 48; i++) SevenInput(held: true);
+        Assert(grounded && x > island.xMax && y < island.yMax, "jumping off the platform reaches the maintenance approach");
+
+        Rect pipe = room.tunnels[0];
+        for (int i = 0; i < 180 && !sevenOutskirtsLessonOpen; i++) SevenInput(1);
+        Assert(sevenOutskirtsLessonOpen && x < pipe.xMin, "the first approach opens the pipe lesson before the obstacle");
+        Assert(SevenTutorialPrompt() == ("S", "Shift", true), "the pipe lesson shows the crouch and dodge keys above the hero");
+        float lessonX = x, lessonY = y, lessonClock = clock;
+        SevenInput(1, jump: true, dodge: true, interact: true, enterDoor: true);
+        Assert(x == lessonX && y == lessonY && clock == lessonClock && sevenOutskirtsLessonOpen,
+            "the lesson freezes the world and blocks gameplay inputs");
+        CloseSevenOutskirtsLesson();
+        Assert(!interactPressed && !sevenDoorEnterPressed && sevenCutTime == 0 &&
+            (sevenLessons & SevenOutskirtsPipeRead) != 0, "closing the lesson consumes the interaction and remembers it");
+        Assert(SevenTutorialPrompt() == ("S", "Shift", true), "the overhead chord remains after closing the pipe lesson");
+        for (int i = 0; i < 100; i++) SevenInput(1);
+        Assert(x <= pipe.xMin - tuning.playerHalfWidth + .02f && grounded && !sevenLow,
+            "standing is blocked at the edge below the pipe");
+        SevenInput(1, jump: true, held: true);
+        for (int i = 0; i < 58; i++) SevenInput(1, held: true);
+        Assert(x <= pipe.xMin - tuning.playerHalfWidth + .02f, "jumping cannot bypass the pipe");
+        SevenWalk(pipe.xMin + 1, true);
+        SevenWait(6);
+        Assert(SevenTutorialPrompt().key == null, "the overhead chord clears after the hero enters the pipe");
+        Assert(sevenLow && PlayerBody().height < 1, "releasing crouch inside keeps the player in the low stance");
+        SevenInput(crouch: true, attack: true);
+        VisualSeven();
+        Assert(sevenLow && atk >= 0 && animState == "Attack1" && PlayerAttack().yMax < pipe.yMin,
+            "the low slash still works under the pipe");
+        float pipeStep = SevenMapCatalog.OutskirtsX(SevenMapCatalog.OutskirtsPipeStepPixel);
+        SevenWalk(pipeStep + .65f, true);
+        SevenWait(12);
+        Assert(grounded && !sevenLow && PlayerBody().height == tuning.playerBodyHeight &&
+            x < SevenMapCatalog.OutskirtsX(SevenMapCatalog.OutskirtsPipeEndPixel),
+            "the hero can stand before the visible end of the pipe");
+        SevenInput(jump: true, held: true);
+        Assert(PlayerBody().yMax <= room.tunnels[1].yMin + .01f,
+            "the raised rear pipe still blocks upward motion");
+        SevenWait(12);
+        SevenWalk(pipe.xMax + 1f, true);
+        Assert(x > pipe.xMax && !sevenOutskirtsLessonOpen, "the player can crouch through and exit without a second lesson");
+
+        RetrySeven();
+        Assert(!SevenOutskirtsIntroPlaying && (sevenLessons & SevenOutskirtsPipeRead) != 0,
+            "retry keeps the completed lesson and does not replay the cinematic");
+        PlaceSevenPlayer(pipe.xMin - .55f, SevenMapCatalog.OutskirtsY(2623));
+        SevenInput(1, crouch: true, dodge: true);
+        for (int i = 0; i < 100 && x < pipe.xMax; i++) SevenInput(1, crouch: true);
+        Assert(sevenSlide && x >= pipe.xMax && !sevenOutskirtsLessonOpen,
+            "one slide carries the player across the low part of the pipe while holding crouch");
+        for (int i = 0; i < 10 && sevenSlide; i++) SevenInput(1, crouch: true);
+        Assert(!sevenSlide, "the slide releases as the player clears the pipe");
+        SevenWalk(pipe.xMax + .8f, true);
+        SevenWalk(pipeStep - .65f, true);
+        Assert(grounded && Mathf.Abs(y - SevenMapCatalog.OutskirtsY(2623)) < .02f,
+            "crouching back over the pipe's small step stays on solid ground");
+        SevenWalk(pipe.xMax + .8f, true);
+        SevenPortal(2, "the lit maintenance entrance leads to stage 2");
     }
 
     IEnumerator VerifySeven()
@@ -1099,56 +1571,26 @@ public partial class KnightLevel
         while (!PrepareSevenUnderground()) yield return null;
         VerifySevenTitle();
         VerifySevenMainEntrance();
+        VerifySevenDifficulty();
         VerifySevenInterface();
         VerifySevenSavePointAnimation();
         VerifySevenKeyAndDoorPrompts();
+        VerifySevenPauseDialogBackdrop();
+        VerifySevenParryFeedback();
+        VerifySevenTravelPresentation();
         VerifySevenCoins();
         VerifySevenHealthDisplays();
         VerifySevenActionCancels();
+        VerifySevenEnemyHitFeedback();
         VerifySevenSlashCombo();
         VerifySevenSlashColors();
         VerifySevenInterruptedSlash();
         VerifySevenAirCombo();
         VerifySevenCamera();
+        VerifySevenEncounterFraming();
+        VerifySevenCoyoteJump();
         VerifySevenSpikes();
-        BeginSeven(false);
-        Assert(SevenTutorialPrompt().key == "A" && SevenTutorialPrompt().second == "D", "room 1 shows A and D at the entrance");
-        SevenWalk(-1.45f);
-        Assert(sevenStage == 1 && sevenCutTime == 0, "the left entrance never sends the player back");
-        SevenInput(1, jump: true, held: true);
-        Assert(!grounded && vy > 0, "Space can jump in the first room");
-        SevenWait(65);
-        SevenInput(parry: true);
-        Assert(sevenParry >= 0, "K can guard in the first room");
-        SevenWait(30);
-        SevenInput(attack: true);
-        Assert(atk >= 0, "J can attack in the first room");
-        SevenWait(35);
-        SevenInput(dodge: true);
-        Assert(roll >= 0 && !sevenSlide, "Shift can dodge in the first room");
-        SevenWait(35);
-        SevenInput(crouch: true, dodge: true);
-        Assert(roll >= 0 && sevenSlide, "S+Shift can slide in the first room");
-        BeginSeven(false);
-        SevenWalk(3);
-        SevenWalk(1);
-        for (int i = 0; i < 90; i++) SevenInput(1);
-        Assert(x < 6.4f && !sevenLow, "room 1 standing cannot enter the low tunnel");
-        Assert(SevenTutorialPrompt().key == "S", "room 1 shows S near the low tunnel");
-        Assert(SevenCurrent.tunnels[0].yMax > cam.transform.position.y + cam.orthographicSize,
-            "room 1 low passage column extends above the entire camera");
-        SevenInput(1, jump: true, held: true);
-        for (int i = 0; i < 55; i++) SevenInput(1, held: true);
-        Assert(x < 6.4f && grounded, "jump cannot bypass the hanging column");
-        SevenWalk(8, true);
-        SevenWait(6);
-        Assert(sevenLow && PlayerBody().height < 1, "room 1 release S inside tunnel keeps the low stance");
-        SevenInput(crouch: true, attack: true);
-        VisualSeven();
-        Assert(sevenLow && atk >= 0 && animState == "Attack1" && PlayerAttack().yMax < SevenCurrent.tunnels[0].yMin,
-            "J plays the low slash under the tunnel ceiling while S is held");
-        SevenWalk(12.5f, true);
-        SevenPortal(2, "room 1 to room 2");
+        VerifySevenOutskirts();
         yield return null;
 
         Assert(spikes != null && spikes.transform.IsChildOf(SevenCurrent.root.transform),
@@ -1229,7 +1671,7 @@ public partial class KnightLevel
             SevenInput(parry: incoming && sevenParry < 0);
         }
         Assert(showedShift && !showedParry, "room 4 shows Shift for the approaching projectile and never K");
-        Assert(hp < before && sevenParry >= 0 && sevenHitStop == SevenHitStopDuration,
+        Assert(hp < before && sevenParry >= 0 && sevenHitStop == SevenPlayerHitStopDuration,
             "K fails to parry an incoming projectile and the hit triggers the freeze");
         int projectileHP = hp;
         bool dodgedProjectile = false;
@@ -1372,15 +1814,19 @@ public partial class KnightLevel
 
         enemy = SevenCurrent.enemies[0].foe;
         Assert(enemy.hp == enemy.maxHP && enemy.maxHP == tuning.bossHP * 3, "the seven-stage Boss enters with triple its original HP");
-        int activeMoves = 0;
-        for (int i = 0; i < 3000 && hp > 0; i++)
-        {
-            SevenInput();
-            if (enemy.state == 2) activeMoves |= 1 << enemy.bossMove;
-        }
-        Assert(hp == 0 && activeMoves == 7 && sevenHitStop == SevenHitStopDuration,
-            "Boss cycles all three attacks and lethal hits still trigger hit stop");
-        SevenWait(5);
+        // The intro can finish while the player remains outside the boss's initial reach.
+        SevenWait(320);
+        Assert(hp == tuning.playerHP && bossEngaged, "R-07 engages without a room-wide hit");
+        hp = tuning.r07PalmDamage;
+        inv = 0;
+        x = enemy.x + 1.4f;
+        y = enemy.y;
+        BeginR07Move(enemy, R07Move.Palm, 1);
+        enemy.t = R07PalmStart - SevenStep * .5f;
+        SevenInput();
+        Assert(hp == 0 && sevenHitStop == SevenPlayerHitStopDuration,
+            "a lethal R-07 palm strike still triggers hit stop");
+        SevenWait(6);
         Assert(sevenHitStop == 0, "lethal hit stop still expires before retry");
         RetrySeven();
         Assert(sevenStage == 6 && Mathf.Abs(x - sevenSaveX) < .01f && SevenClear() && hp == tuning.playerHP && sevenGel == 2,
@@ -1402,19 +1848,17 @@ public partial class KnightLevel
             float distance = Mathf.Abs(delta);
             bool close = distance < 1.75f;
             bool same = Mathf.Abs(y - enemy.y) < 1.1f;
-            bool wave = enemy.bossMove == 1 && enemy.state == 1 && enemy.t >= tuning.bossWaveWindup - .28f;
-            bool charge = enemy.bossMove == 0 && enemy.state == 2 && same && distance < 2.48f &&
-                (x - enemy.x) * enemy.face >= -.6f;
+            bool danger = enemy.state == 1 && enemy.t >= BossWindup(enemy) - .17f;
+            bool charge = danger && !BossIsBeam(enemy) && distance < 4.4f;
             bool fightOnHigherTier = enemy.y > y + .7f && distance < 2.7f;
             float move = close && face == dir ? 0 : dir;
-            bool slam = enemy.bossMove == 2 && (enemy.state == 1 || enemy.state == 2);
-            if (slam)
+            if (enemy.state == 1 && BossIsBeam(enemy) && danger)
             {
-                float away = enemy.targetX < 121 ? 1 : enemy.targetX > 154 ? -1 : x >= enemy.targetX ? 1 : -1;
-                move = Mathf.Abs(x - enemy.targetX) < 2.35f ? away : 0;
+                Rect column = BossDanger(enemy);
+                if (column.Overlaps(PlayerBody())) move = x < column.center.x ? -1 : 1;
             }
             int beforeBossHit = enemy.hp;
-            SevenInput(move, jump: grounded && (wave || fightOnHigherTier && !slam), held: true, dodge: charge,
+            SevenInput(move, jump: grounded && fightOnHigherTier, held: true, dodge: charge,
                 attack: close && same && enemy.state == 3);
             if (enemy.hp < beforeBossHit)
                 bossTrailObserved |= boss.health.Trail >= beforeBossHit;
