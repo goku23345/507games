@@ -1,5 +1,5 @@
-下载 2026-12-02 Windows 64 位试玩包：
-https://github.com/goku23345/507games/releases/download/windows-playtest-2026-12-02/507games-2026-12-02-Windows-x64.zip
+下载 2026-12-03 Windows 64 位试玩包：
+https://github.com/goku23345/507games/releases/download/windows-playtest-2026-12-03/507games-2026-12-03-Windows-x64.zip
 
 完整解压后双击 DodgeStudy.exe。在标题画面按任意键进入菜单，再选择开始游戏。
 无需安装 Unity。请保留同目录的数据文件夹和 DLL。
