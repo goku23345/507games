@@ -1,6 +1,6 @@
 # Mac 与 Windows 一起开发
 
-Mac 同学使用仓库里的 **开发工程**。Windows游戏.zip 是 Windows 试玩程序，不是开发工程。
+Mac 同学使用仓库里的 **开发工程**。Windows 试玩程序可从仓库首页的 Release 链接下载。
 
 ## 第一次打开
 

@@ -249,7 +249,7 @@ internal sealed partial class R07View
         warning.transform.localPosition = new Vector3(0, 1.29f, 0);
         warning.transform.localScale = new Vector3(Mathf.Lerp(1.45f, 1.04f, progress),
             Mathf.Lerp(1.82f, 1.33f, progress), 1);
-        warning.color = new Color(1, 1, 1, .81f + .19f * Mathf.Cos(progress * 16f));
+        warning.color = Color.white;
     }
 
     static Sprite CannonWarningSprite(bool reticle)
@@ -293,7 +293,7 @@ internal sealed partial class R07View
 
     internal void ShowCannonCharge(Rect lane, Vector2 muzzle, float progress)
     {
-        float intensity = .74f + .26f * Mathf.Sin(progress * progress * 49f);
+        float intensity = Mathf.Lerp(.84f, 1f, progress);
         cannonChargeLane.enabled = lane.width > 0;
         cannonChargeLane.transform.position = new Vector3(lane.center.x, lane.center.y, Root.position.z);
         cannonChargeLane.transform.localScale = new Vector3(lane.width * PixelsPerUnit, lane.height * PixelsPerUnit / 32f, 1);

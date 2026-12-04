@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public partial class KnightLevel
@@ -15,6 +16,7 @@ public partial class KnightLevel
     Sprite[] sevenCrescentSprites;
     float[] sevenCrescentDurations;
     SpriteRenderer sevenCrescentRenderer;
+    readonly HashSet<Foe> sevenCrescentHeld = new HashSet<Foe>();
     bool sevenCrescentQueued;
     float sevenCrescentAge = -1, sevenCrescentFrameAge;
     int sevenCrescentFrame, sevenCrescentContact;
@@ -36,6 +38,7 @@ public partial class KnightLevel
 
     void StopSevenCrescent()
     {
+        sevenCrescentHeld.Clear();
         sevenCrescentQueued = false;
         sevenCrescentAge = -1;
         if (sevenCrescentRenderer == null) return;
@@ -48,6 +51,7 @@ public partial class KnightLevel
     {
         if (sevenCrescentAge < 0) return;
         Vector3 origin = new Vector3(x + face * 1.18f, y + (sevenLow ? .63f : 1.04f), -2.4f);
+        sevenCrescentRenderer.flipX = face < 0;
         sevenCrescentRenderer.transform.position = origin;
         sevenCrescentAge += dt;
         sevenCrescentFrameAge += dt;
@@ -84,6 +88,7 @@ public partial class KnightLevel
             if (!blade.Overlaps(body)) continue;
             var contact = new Vector2(Mathf.Clamp(body.center.x, blade.xMin, blade.xMax),
                 Mathf.Clamp(body.center.y, blade.yMin, blade.yMax));
+            sevenCrescentHeld.Add(foe);
             ApplySevenSlashDamage(enemy, finisher ? 3 : 1, contact, face, ref sound, finisher ? .55f : .40f);
         }
     }

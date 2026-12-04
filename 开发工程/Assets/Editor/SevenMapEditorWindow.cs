@@ -451,16 +451,19 @@ public sealed class SevenMapEditorWindow : EditorWindow
         Rect box = CanvasBox(world, canvas, scale);
         Color tint = ItemColor(item);
         bool selected = item.Id == selection;
-        if (item.Kind == SevenMapKind.Coin)
+        if (item.Kind is SevenMapKind.Coin or SevenMapKind.Gel)
         {
-            // A minimum size keeps coins easy to see at wide zoom levels.
-            Vector2 point = box.center;
-            float radius = Mathf.Max(4, box.width * .5f);
-            for (int y = -(int)radius; y <= radius; y++)
+            var sprite = item.Kind == SevenMapKind.Coin ? PickupArt.Coin(0) : PickupArt.Potion(0);
+            Vector2 size = sprite.rect.size * (scale / sprite.pixelsPerUnit);
+            Vector2 center = box.center;
+            if (item.Kind == SevenMapKind.Gel)
             {
-                float half = radius - Mathf.Abs(y);
-                EditorGUI.DrawRect(new Rect(point.x - half, point.y + y, half * 2 + 1, 1), tint);
+                center.y -= PickupArt.PotionDisplayLift * scale;
+                Sprite halo = PickupArt.PotionHalo;
+                Vector2 haloSize = halo.rect.size * (scale / halo.pixelsPerUnit);
+                PickupArt.DrawIcon(new Rect(center - haloSize * .5f, haloSize), halo);
             }
+            PickupArt.DrawIcon(new Rect(center - size * .5f, size), sprite);
         }
         else if (item.Kind == SevenMapKind.Stairs)
         {

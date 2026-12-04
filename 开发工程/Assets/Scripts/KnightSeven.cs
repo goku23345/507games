@@ -25,6 +25,8 @@ public partial class KnightLevel
     const float SevenPlayerHitStopDuration = .12f;
     const float SevenCleaveShakeDuration = .14f;
     const float SevenHurtDuration = .27272728f;
+    const float SevenDeathFade = .85f, SevenDeathGlitchStart = SevenDeathFade + .14f;
+    const float SevenDeathReady = SevenDeathGlitchStart + SevenGlitchDuration;
     const float SevenRestartDelay = .55f, SevenDeathBlinkPeriod = 1.2f;
     const string SevenSaveKey = "DodgeStudy.SevenStage.BossDoor.v1";
 
@@ -33,6 +35,8 @@ public partial class KnightLevel
     bool sevenDoorEnterPressed, sevenDoorUpHeld;
     int sevenStage = 1, sevenDestination;
     float sevenParry = -1, sevenParryCooldown, sevenDodgeCooldown, sevenCutTime, sevenMessageTime;
+    const float SevenHudHurtDuration = .22f;
+    float sevenHudHurtTime;
     float sevenHitStop, sevenShakeRemaining, sevenCleaveShakeRemaining, sevenDeathAge, sevenRestartRemaining, sevenHurtRemaining;
     string sevenArrival = "";
     const float SevenStageTitleDuration = 1.65f, SevenDirectionCueDuration = 2.2f;
@@ -147,6 +151,7 @@ public partial class KnightLevel
         face = 1;
         grounded = true;
         sevenDeathAge = sevenRestartRemaining = 0;
+        sevenBossDefeatAge = -1;
         sevenHurtRemaining = 0;
         sevenCleaveShakeRemaining = sevenCrescentShakeRemaining = 0;
         sevenParryFeedbackAge = -1;
@@ -166,7 +171,7 @@ public partial class KnightLevel
         sevenStage = number;
         sevenStageTitleTime = sevenDirectionCueTime = 0;
         inLower = number >= 6;
-        sevenMessageTime = sevenHitStop = sevenShakeRemaining = 0;
+        sevenMessageTime = sevenHitStop = sevenShakeRemaining = sevenHudHurtTime = 0;
         ShowSevenRoom();
         ResetSevenWhiteboxRoom(SevenCurrent);
         ResetSevenActors(SevenCurrent, (sevenClearedRooms & (1 << number)) != 0 || number == 6 && sevenSaved);
@@ -365,9 +370,15 @@ public partial class KnightLevel
 
     bool TickSevenDeath(float dt, bool held, bool pressed)
     {
-        if (!held) sevenDeathArmed = true;
         if (sevenHitStop > 0) return false;
+        bool wasReady = sevenDeathAge >= SevenDeathReady;
         sevenDeathAge += dt;
+        if (!wasReady)
+        {
+            sevenDeathArmed = !held;
+            return false;
+        }
+        if (!held) sevenDeathArmed = true;
         if (sevenRestartRemaining > 0)
         {
             sevenRestartRemaining -= dt;
@@ -394,6 +405,8 @@ public partial class KnightLevel
         bool enterDoor)
     {
         if (!started || paused || sevenOutskirtsLessonOpen) return;
+        sevenHudHurtTime = Mathf.Max(0, sevenHudHurtTime - dt);
+        if (AdvanceSevenBossDefeatStatus(ref sevenBossDefeatAge, dt)) SevenSound(SevenTone.StatusLock);
         if (SevenOutskirtsIntroPlaying)
         {
             TickSevenOutskirtsScene(dt);
@@ -524,7 +537,7 @@ public partial class KnightLevel
         }
         bool wasGrounded = grounded, wasLow = sevenLow;
         int requestedFace = Mathf.Abs(move) > .05f ? (move > 0 ? 1 : -1) : face;
-        if (roll < 0 && sevenCrescentAge < 0) face = requestedFace;
+        if (roll < 0) face = requestedFace;
         sevenParryCooldown = Mathf.Max(0, sevenParryCooldown - dt);
         sevenDodgeCooldown = Mathf.Max(0, sevenDodgeCooldown - dt);
         bool underTunnel = SevenUnderTunnel(room);

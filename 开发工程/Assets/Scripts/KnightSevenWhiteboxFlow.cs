@@ -5,7 +5,21 @@ public partial class KnightLevel
     enum SevenBriefing { None, LockedDoor, Spikes, Ram, Heal, Archive }
     const int SevenSpikesRead = 1, SevenRamRead = 2, SevenHealRead = 4, SevenBossIntroSeen = 8;
     const float SevenBossIntroStopX = 123.2f, SevenBossBarrierX = 120.4f;
-    const float SevenBossIntroDuration = 6f, SevenEndingDuration = 7f;
+    const float SevenBossIntroDuration = 6f;
+    const float SevenCreditsGlitchStart = 1.65f, SevenCreditsRollStart = SevenCreditsGlitchStart + SevenGlitchDuration + 1.1f;
+    const float SevenCreditsRollDuration = 21f, SevenEndingDuration = SevenCreditsRollStart + SevenCreditsRollDuration + 3f;
+    static readonly (string name, string role)[] SevenTeamCredits =
+    {
+        ("黎衡", "策劃"),
+        ("林子敬", "主美/音效"),
+        ("耿一寧", "UI設計"),
+        ("陳舒瑞", "角色設計/怪物設計"),
+        ("谭昕妍", "角色設計/怪物設計"),
+        ("林依楊", "場景設計"),
+        ("賴楚君", "開場動畫/分鏡")
+    };
+    const string SevenThanksHeading = "特別鳴謝";
+    static readonly (string name, string role) SevenThanksCredit = ("馬立軍", "指導老師兼配音");
     const float SevenBossWalkIn = 1.6f, SevenBossPanStart = 1.88f, SevenBossLatch = 1.42f, SevenBossArmorLock = 4.87f;
     float SevenBossIntroAge => SevenBossIntroDuration - sevenBossIntroRemaining;
     bool SevenBossEntrancePending => sevenStage == 7 && sevenCutTime > 0 && sevenCutSwapped && !SevenClear();
@@ -15,6 +29,7 @@ public partial class KnightLevel
     {
         sevenWhiteboxSeen |= SevenBossIntroSeen;
         sevenBossIntroRemaining = SevenBossIntroDuration;
+        SevenSound(SevenTone.BossEntrance);
         ClearSevenBufferedActions();
     }
 
@@ -106,7 +121,9 @@ public partial class KnightLevel
                 sevenComplete = true;
                 sevenEvidence |= SevenFootage | SevenSample;
                 sevenCompletionWriteFailed = !SaveSevenCheckpoint(SevenCheckpoint.Complete, SevenMaximumGel);
-                BeginSevenCut(2, "Boss 已擊敗 · 返回地下門");
+                OpenSevenRoom(2);
+                SevenMessage("Demo 完成。你已回到第二關的地下門。");
+                SetSevenScreen(SevenScreen.Results);
             }
             return true;
         }
@@ -131,6 +148,58 @@ public partial class KnightLevel
         return false;
     }
 
+    void DrawSevenCredits()
+    {
+        float age = SevenEndingDuration - sevenEndingRemaining;
+        SevenShade(Mathf.SmoothStep(0, 1, age / 1.5f));
+        float glitchAge = age - SevenCreditsGlitchStart;
+        bool reveal = glitchAge >= SevenGlitchSwap;
+        if (reveal)
+        {
+            using var fit = new NeonLayoutScope(this, null, SevenFrontEndFit());
+            // Finish the roll with the last line at the centre of the 1280 x 720 canvas.
+            const float finalLineY = 1820;
+            float roll = Mathf.Clamp01((age - SevenCreditsRollStart) / SevenCreditsRollDuration);
+            float offset = Mathf.Round(roll * (finalLineY - SevenTitleCanvas.center.y));
+            float logoHeight = 440f * sevenMainLogo.height / sevenMainLogo.width;
+            if (360 - offset + logoHeight * .5f > 0)
+                NeonTexture(new Rect(420, 360 - offset - logoHeight * .5f, 440, logoHeight), sevenMainLogo);
+            DrawSevenCreditLine(750 - offset, "製作團隊", 36, NeonCyan);
+            for (int i = 0; i < SevenTeamCredits.Length; i++)
+                DrawSevenCreditRow(835 + 52 * i - offset, SevenTeamCredits[i]);
+            DrawSevenCreditLine(1310 - offset, SevenThanksHeading, 36, NeonCyan);
+            DrawSevenCreditRow(1390 - offset, SevenThanksCredit);
+            DrawSevenCreditLine(1590 - offset, "ATB-507 期末作品", 30, NeonInk);
+            DrawSevenCreditLine(finalLineY - offset, "感謝遊玩", 44, Color.white);
+        }
+        DrawSevenScreenGlitch(glitchAge, SevenGlitchSwap, SevenGlitchDuration, reveal, useCapture: false);
+        if (sevenEndingRemaining < .65f)
+            SevenShade(1 - Mathf.SmoothStep(0, 1, sevenEndingRemaining / .65f));
+    }
+
+    void DrawSevenCreditRow(float y, (string name, string role) credit)
+    {
+        if (y < -32 || y > SevenTitleCanvas.height + 32) return;
+        const float nameWidth = 150, roleWidth = 320, gap = 36;
+        float left = SevenTitleCanvas.center.x - (nameWidth + gap + roleWidth) * .5f;
+        DrawSevenCreditCell(new Rect(left, y - 32, nameWidth, 64), credit.name);
+        DrawSevenCreditCell(new Rect(left + nameWidth + gap, y - 32, roleWidth, 64), credit.role);
+    }
+
+    void DrawSevenCreditCell(Rect cell, string text)
+    {
+        const int size = 28;
+        NeonLabel(new Rect(cell.xMin, cell.y, size, cell.height), "［", size, NeonInk, TextAnchor.MiddleCenter);
+        NeonLabel(cell, text, size, NeonInk, TextAnchor.MiddleCenter);
+        NeonLabel(new Rect(cell.xMax - size, cell.y, size, cell.height), "］", size, NeonInk, TextAnchor.MiddleCenter);
+    }
+
+    void DrawSevenCreditLine(float y, string text, int size, Color color)
+    {
+        if (y < -32 || y > SevenTitleCanvas.height + 32) return;
+        NeonLabel(new Rect(0, y - 32, SevenTitleCanvas.width, 64), text, size, color, TextAnchor.MiddleCenter);
+    }
+
     void DrawSevenWhiteboxScript()
     {
         if (R07PhaseLocked) return;
@@ -143,19 +212,7 @@ public partial class KnightLevel
             }
             return;
         }
-        if (sevenEndingRemaining > 0)
-        {
-            float age = SevenEndingDuration - sevenEndingRemaining;
-            string aftermath = age < 2.1f ? "R-07 的儲能結構迸裂。" :
-                age < 4.5f ? "你倒在地上。活性血液滲入傷口，維持了微弱的呼吸。" : "何晉趕到，將你帶離地下。";
-            SevenShade(age < 2.1f ? .38f : .78f);
-            Text(340, 544, 600, 95, aftermath, 25);
-            return;
-        }
-
         string key = SevenGameKey("F");
-        string archiveBody = sevenArchivePage == 0 ? SevenEvidencePages[0][0] + "\n\n持鑰匙從左門返回 D1。" :
-            SevenEvidencePages[0][sevenArchivePage];
         var (title, body, action) = sevenBriefing switch
         {
             SevenBriefing.LockedDoor => ("D1 地下室", "門鎖住了。需要找到地下室鑰匙。", $"{key} 關閉"),
@@ -163,7 +220,7 @@ public partial class KnightLevel
             SevenBriefing.Ram => ("D2 破損門", $"走到怪物與門之間的橙線，引牠朝門衝撞。方向鎖定後跳開，或按 {SevenGameKey("Shift")} 閃避。", $"{key} 關閉"),
             SevenBriefing.Heal => ("恢復凝膠", sevenGel > 0 ? $"受傷時按 {SevenGameKey("Q")} 使用凝膠，恢復生命。" :
                 "恢復凝膠已用盡。沿路尋找補給。", $"{key} 關閉"),
-            _ => ("地下室鑰匙 · R-07 離線紀錄", archiveBody,
+            _ => (SevenEvidenceTitles[0], SevenEvidencePages[0][sevenArchivePage],
                 $"{key} {(sevenArchivePage + 1 < SevenEvidencePages[0].Length ? "下一頁" : "關閉")}　　Esc 關閉")
         };
         SevenShade(.67f);

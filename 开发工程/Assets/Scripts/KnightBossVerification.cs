@@ -40,12 +40,12 @@ public partial class KnightLevel
             var lane = boss.root.Find("R-07 cannon warning lane").GetComponent<SpriteRenderer>();
             var reticle = boss.root.Find("R-07 cannon charge reticle").GetComponent<SpriteRenderer>();
             bool cannon = move == R07Move.Ultimate;
-            Assert(ring.enabled && ring.color.a >= .6f && lane.enabled == cannon && reticle.enabled == cannon &&
+            Assert(ring.enabled == !cannon && (cannon || ring.color.a >= .9f) && lane.enabled == cannon && reticle.enabled == cannon &&
                 !boss.warning.gameObject.activeSelf,
                 "the correct warning precedes " + move);
             TickBoss(boss, R07WarningSeconds * .5f + .005f);
             PresentR07(boss);
-            Assert(ring.enabled && lane.enabled == cannon && hp == tuning.playerHP,
+            Assert(!ring.enabled && lane.enabled == cannon && hp == tuning.playerHP,
                 "the cannon warning persists through windup and all warning effects are harmless for " + move);
         }
 
@@ -418,6 +418,11 @@ public partial class KnightLevel
             }
             TickBoss(boss, frameTime);
         }
+        PresentR07(boss);
+        Assert(R07PhaseLocked && BossIsIntangible(boss) &&
+            boss.root.Find("R-07 body").GetComponent<SpriteRenderer>().sprite == R07View.Get("idle").sprites[0, 0],
+            "R-07 reaches a fully upright protected pose before preparing the cannon");
+        TickBoss(boss, R07UprightHold);
         Assert(BossMove(boss) == R07Move.Ultimate && boss.state == 1 && !BossIsIntangible(boss) &&
             boss.bossHalfHealthUltimateUsed && boss.bossPhaseMoves == 0 && ApplyFoeHealthDamage(boss, 20) == 10,
             "the transformation chains into the compulsory armored cannon without spending a rotation slot");
@@ -687,12 +692,25 @@ public partial class KnightLevel
             SevenInput(attack: true);
             Assert(sevenCrescentQueued && sevenSlashInputs.Count == 0, "repeat presses reserve a single crescent " + aim);
             int contacts = 0, previous = boss.hp;
+            bool turned = false, stayedHeld = true;
+            float frozenTime = -1;
+            int frozenState = -1;
             for (int i = 0; i < 210 && (sevenCrescentQueued || sevenCrescentAge >= 0); i++)
             {
-                SevenInput();
+                // Turn for one live tick between contacts, then turn back toward the target.
+                bool turn = contacts == 1 && !turned && sevenHitStop <= 0;
+                SevenInput(turn ? aim : turned && sevenCrescentAge >= 0 ? -aim : 0);
+                if (turn) turned = face == aim && sevenCrescentRenderer.flipX == (aim < 0);
                 if (boss.hp < previous) contacts++;
+                if (contacts > 0 && sevenCrescentAge >= 0)
+                {
+                    if (frozenState < 0) { frozenState = boss.state; frozenTime = boss.t; }
+                    stayedHeld &= boss.state == frozenState && boss.t == frozenTime;
+                }
                 previous = boss.hp;
             }
+            Assert(turned && stayedHeld && sevenCrescentHeld.Count == 0,
+                "a struck boss stays frozen while the player turns, then releases with the combo " + aim);
             Assert(contacts == 4 && sevenCrescentAge < 0 && !sevenCrescentQueued && atk < 0,
                 "crescent resolves four distinct contacts and returns control " + aim + " hits=" + contacts);
         }

@@ -6,6 +6,7 @@ public partial class KnightLevel
     IEnumerator VerifySevenWhiteboxFlow()
     {
         while (!PrepareSevenUnderground()) yield return null;
+        VerifySevenBootWarnings();
         for (int stage = 2; stage <= 7; stage++)
         {
             var room = sevenRooms[stage - 1];
@@ -43,6 +44,10 @@ public partial class KnightLevel
                 paintedBossTiers++;
         Assert(paintedBossTiers == 8, "the eight painted boss platforms align with their playable surfaces");
         VerifySevenHeroSprites();
+        VerifySevenDeathTransition();
+        TickSevenDeath(.01f, true, true);
+        Assert(sevenRestartRemaining == SevenRestartDelay && TickSevenDeath(SevenRestartDelay, true, false) &&
+            hp > 0 && sevenStage == 1, "a fresh press after the death transition retries the current stage");
         VerifySevenOutskirts();
         Assert(SevenCurrent.enemies.Count == 1 && !SevenExitOpen(), "Loading 1 requires its melee fight");
         SevenWalk(SevenCurrent.doorPosition.x);
@@ -171,7 +176,7 @@ public partial class KnightLevel
         SevenInput(interact: true);
         Assert(sevenHasKey && (sevenEvidence & SevenArchive) != 0 && sevenBriefing == SevenBriefing.Archive, "F awards the key and opens the archive");
         for (int i = 0; i < SevenEvidencePages[0].Length; i++) SevenInput(interact: true);
-        Assert(sevenBriefing == SevenBriefing.None, "F pages through all three archive pages");
+        Assert(sevenBriefing == SevenBriefing.None, "F pages through the full disposal log");
         SevenInput(interact: true);
         Assert(sevenArchivePage == 0 && sevenBriefing == SevenBriefing.Archive, "the desk can be read again");
         for (int i = 0; i < SevenEvidencePages[0].Length; i++) SevenInput(interact: true);
@@ -196,11 +201,32 @@ public partial class KnightLevel
         SevenWait(65);
         Assert(sevenStage == 6 && SevenCurrent.enemies.Count == 3 && SevenCurrent.savePoints.Count == 1 &&
             sevenCheckpoint.checkpoint == SevenCheckpoint.Entrance, "D1 leads to three basement fights and one terminal");
+        var supply = SevenCurrent.gels.Find(item => item.key == "gel/underground-supply");
+        var support = SevenCurrent.stageArt.Find("left-support");
+        Assert(supply != null && Mathf.Abs(supply.hitbox.center.x - support.position.x) < .02f &&
+            supply.visual.sprite.texture.name == "potion" && supply.visual.gameObject.activeSelf,
+            "the potion sits beneath the first cross-brace on entering the basement");
+        Assert(supply.visual.sprite.pixelsPerUnit == 32 && supply.halo.sprite != null &&
+            supply.halo.sortingOrder < supply.visual.sortingOrder &&
+            supply.halo.bounds.min.y >= SevenCurrent.startY - .03f &&
+            supply.halo.bounds.max.y < SevenCurrent.startY + 122f / SevenMapCatalog.StagePixelsPerUnit,
+            "the enlarged potion and its neon ring fit beneath the raised platform");
         SevenWhiteboxWalk(SevenCurrent.startX + 2.4f);
-        Assert(sevenGel == Mathf.Min(SevenMaximumGel, supplies + 1) && sevenCheckpoint.checkpoint == SevenCheckpoint.Entrance,
-            "the basement supply provides one gel without a new checkpoint");
-        Assert(liftTime == 0, "the elevator waits for the lower route to be clear");
+        Assert(sevenGel == supplies && liftTime == 0, "the entrance leaves the supply and elevator untouched");
         foreach (var enemy in SevenCurrent.enemies) SevenWhiteboxFight(enemy.foe);
+        SevenWhiteboxWalk(SevenMapCatalog.StageArtX(6, 1300, lift.transform.position.x));
+        SevenWait(35);
+        SevenWhiteboxWalk(supply.hitbox.center.x + 2.2f);
+        ResetSevenCamera();
+        VisualSeven();
+        PresentSeven();
+        yield return null;
+        ScreenCapture.CaptureScreenshot(RootPath + "stage-six-potion.png");
+        yield return null;
+        SevenWhiteboxWalk(supply.hitbox.center.x);
+        Assert(grounded && Mathf.Abs(y - SevenCurrent.startY) < .05f && !supply.visual.gameObject.activeSelf &&
+            !supply.halo.gameObject.activeInHierarchy && sevenGel == Mathf.Min(SevenMaximumGel, supplies + 1) && sevenCheckpoint.checkpoint == SevenCheckpoint.Entrance,
+            "walking back under the ledge collects one potion on the ground without changing checkpoint");
         var cabin = lift.transform.Find("lift");
         Assert(cabin != null, "the lift has the authored cabin sprite on its moving root");
         var cabinArt = cabin.GetComponent<SpriteRenderer>();
@@ -268,11 +294,21 @@ public partial class KnightLevel
                 interact: sevenBriefing != SevenBriefing.None);
         }
         Assert(hp > 0 && boss.hp == 0, $"R-07 is beatable via ordinary combat, hp={hp}, boss={boss.hp}");
+        VerifySevenCombatStatus();
         for (int i = 0; i < 480 && sevenEndingRemaining == 0; i++) SevenInput(1);
-        Assert(sevenEndingRemaining > 0 && !sevenComplete, "the victory exit begins the aftermath");
-        SevenWait(430);
+        Assert(sevenEndingRemaining > 0 && !sevenComplete, "the victory exit begins the credits fade");
+        Assert(sevenMainLogo != null && sevenPixelFont != null, "credits load the game logo and pixel typeface");
+        string creditText = "［］製作團隊" + SevenThanksHeading + SevenThanksCredit.name + SevenThanksCredit.role +
+            "ATB-507 期末作品感謝遊玩";
+        foreach (var credit in SevenTeamCredits) creditText += credit.name + credit.role;
+        foreach (char c in new System.Collections.Generic.HashSet<char>(creditText))
+            Assert(char.IsWhiteSpace(c) || sevenPixelFont.HasCharacter(c), $"pixel credits can display {c}");
+        SevenWait(Mathf.CeilToInt((SevenCreditsRollStart + SevenCreditsRollDuration) / SevenStep));
+        Assert(sevenStage == 7 && sevenEndingRemaining > 2 && !sevenComplete,
+            "the final thanks stays on screen before returning to Results");
+        SevenWait(Mathf.CeilToInt(sevenEndingRemaining / SevenStep) + 1);
         Assert(sevenStage == 2 && sevenComplete && sevenScreen == SevenScreen.Results &&
-            sevenCheckpoint.checkpoint == SevenCheckpoint.Complete, "the aftermath saves completion and shows Results");
+            sevenCheckpoint.checkpoint == SevenCheckpoint.Complete, "the credits save completion and show Results");
         Debug.Log($"WHITEBOX_FLOW_OK checks={passedChecks} failed={failedChecks}");
         Application.Quit();
     }

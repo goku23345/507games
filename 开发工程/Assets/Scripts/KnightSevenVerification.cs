@@ -280,6 +280,20 @@ public partial class KnightLevel
             int before = foe.hp;
             Assert(before == foe.maxHP, $"attack {strike} cannot hit during windup");
             atk = timing.HitStart;
+            float tipX = foe.x, tipY = foe.y;
+            foreach (int facing in new[] { -1, 1 })
+            {
+                face = facing;
+                foe.x = x - facing * .12f;
+                foe.y = y;
+                Assert(SevenSlashOverlaps(foe, ActiveSevenSlashBoxes(), out Vector2 inside) &&
+                    EnemyBody(foe).Contains(inside), $"attack {strike} connects inside an overlapping enemy facing {facing}");
+                foe.x = x - facing * 1.5f;
+                Assert(!SevenSlashOverlaps(foe, ActiveSevenSlashBoxes(), out _),
+                    $"attack {strike} misses a separate enemy behind the player facing {facing}");
+            }
+            foe.x = tipX;
+            foe.y = tipY;
             TickSevenCombat(0);
             TickSevenCombat(0);
             Assert(foe.hp == before - (strike == 3 ? tuning.thirdAttackDamage : tuning.attackDamage),
@@ -777,6 +791,9 @@ public partial class KnightLevel
         Assert(sevenBaseCoinCount == SevenCoinTotal && coinsTaken == 0 && coins.Exists(coin => coin.stage == 7 && coin.spot.bonus),
             "the seven-stage demo starts with its guide, bonus and map-authored coins");
         var first = coins[0];
+        Assert(first.renderer.sprite.texture.name == "coin-spin" && PickupArt.Coin(0) != PickupArt.Coin(.1f) &&
+            PickupArt.Coin(2) == PickupArt.Coin(0) && PickupArt.Potion(3) == PickupArt.Potion(0),
+            "coins and potions loop through the populated frames of their sprite sheets");
         SevenWalk(first.spot.x);
         Assert(first.taken && !first.shape.gameObject.activeSelf && coinsTaken == 1 && CoinStateConsistent(),
             "walking into a coin collects it exactly once and removes its model");
@@ -809,6 +826,23 @@ public partial class KnightLevel
         Assert(ValidSevenSnapshot(oldSave) && oldSave.coinMask == 0, "an older save defaults to no collected coins");
         BeginSevenWithControlsForVerification();
         Assert(coinsTaken == 0 && coinBursts.Count == 0 && CoinStateConsistent(), "new game restores every coin");
+    }
+
+    void VerifySevenBootWarnings()
+    {
+        sevenBootPage = 0;
+        sevenBootAge = 0;
+        StepSevenTitle(SevenBootBlack + 1, true);
+        Assert(sevenBootPage == 0 && sevenTitleAge == 0, "input during the visible first warning leaves it playing");
+        StepSevenTitle(SevenBootPageDuration - sevenBootAge, false);
+        Assert(sevenBootPage == 1 && Mathf.Approximately(sevenBootAge, 0), "the first warning automatically returns to black");
+        StepSevenTitle(SevenBootPageDuration - 1, true);
+        Assert(sevenBootPage == 1 && sevenTitleAge == 0, "input during the second warning leaves it playing");
+        StepSevenTitle(1, true);
+        Assert(!SevenBootActive && sevenTitleAge == 0 && !SevenScreenGlitchActive,
+            "the second warning finishes automatically without forwarding input to the title");
+        var entrance = sevenTones[(int)SevenTone.BossEntrance];
+        Assert(entrance != null && entrance.length > 5f && entrance.length < 6.1f, "the boss entrance voice is included with its silence trimmed");
     }
 
     void VerifySevenTitle()
@@ -846,6 +880,7 @@ public partial class KnightLevel
         var tall = SevenTitleViewport(4f / 3);
         Assert(wide.x > 0 && wide.height == 720 && tall.y > 0 && tall.width == 1280,
             "the title keeps its 16:9 artwork proportions at other window ratios");
+        VerifySevenBootWarnings();
         StepSevenTitle(SevenTitleIntroDuration + 5, false);
         Assert(sevenScreen == SevenScreen.Title, "the title waits indefinitely for a new press");
         StepSevenTitle(0, true);
@@ -882,6 +917,38 @@ public partial class KnightLevel
         Assert(SevenMainCharacterParallax.x > 0 && SevenMainCharacterParallax.x < character.x,
             "the character eases back to its resting position when the pointer leaves");
         ResetSevenMainMotion();
+    }
+
+    void VerifySevenCombatStatus()
+    {
+        var atlas = LoadNeonTexture("combat-status-glyphs");
+        Assert(atlas != null && atlas.width == SevenStatusAlphabet.Length * 6 && atlas.height == 7 &&
+            atlas.filterMode == FilterMode.Point && sevenTones[(int)SevenTone.StatusLock] != null,
+            "the status glyph cells load at their authored size and the lock cue is available");
+        string titles = SevenBossStatusText + SevenDeathStatusText;
+        for (int i = 0; i < titles.Length; i++)
+        {
+            char c = titles[i];
+            if (c == ' ') continue;
+            Assert(SevenStatusAlphabet.IndexOf(c) >= 0 && SevenStatusLetter(c, i, 19, 0) == c,
+                $"resolved status includes the authored glyph {c}");
+        }
+
+        Assert(sevenBossDefeatAge == 0 && sevenEndingRemaining == 0,
+            "the killing hit immediately starts the boss status before entering the portal");
+        float age = sevenBossDefeatAge;
+        Assert(!AdvanceSevenBossDefeatStatus(ref age, .29f) &&
+            AdvanceSevenBossDefeatStatus(ref age, .011f) &&
+            !AdvanceSevenBossDefeatStatus(ref age, .10f),
+            "the lock cue fires once on crossing 0.30 seconds");
+        float originalAge = sevenBossDefeatAge;
+        sevenBossDefeatAge = age;
+        var sound = (SevenSlashContact)0;
+        ApplySevenSlashDamage(SevenCurrent.enemies[0], 1, Vector2.zero, 1, ref sound);
+        Assert(sevenBossDefeatAge == age, "another hit on the defeated boss preserves the ongoing overlay");
+        sevenBossDefeatAge = originalAge;
+        Assert(!AdvanceSevenBossDefeatStatus(ref age, SevenStatusEnd) && age < 0 &&
+            !AdvanceSevenBossDefeatStatus(ref age, .5f), "the expired status stays clear");
     }
 
     void VerifySevenInterface()
@@ -1023,7 +1090,7 @@ public partial class KnightLevel
         Assert(!TickSevenDeath(.02f, true, true) && sevenRestartRemaining == 0,
             "a held button and hit stop do not skip the death screen");
         SevenWait(5);
-        TickSevenDeath(.02f, false, false);
+        VerifySevenDeathTransition();
         Assert(SevenDeathHintOpacity(0) == 1 && Mathf.Abs(SevenDeathHintOpacity(.6f) - .28f) < .001f &&
             neonDeathBackground != null, "death uses the HTML glow and stepped 1.2-second prompt blink");
         Assert(!TickSevenDeath(.02f, true, true) && sevenRestartRemaining == SevenRestartDelay && hp == 0,
@@ -1032,6 +1099,21 @@ public partial class KnightLevel
             "restart feedback ends with a single retry and resets its animation");
         Assert(sevenScreen == SevenScreen.Play && sevenStage == 3 && hp == tuning.playerHP && sevenGel == SevenMaximumGel && (sevenLessons & 32) != 0,
             "retry restores health and gel at the last successful checkpoint and keeps evidence and lessons");
+    }
+
+    void VerifySevenDeathTransition()
+    {
+        sevenDeathAge = sevenRestartRemaining = 0;
+        TickSevenDeath(SevenDeathFade, true, true);
+        Assert(sevenDeathAge < SevenDeathGlitchStart && sevenRestartRemaining == 0,
+            "fading to black blocks restart input before the death panel");
+        TickSevenDeath(SevenDeathReady - SevenDeathFade + .01f, true, true);
+        TickSevenDeath(.02f, true, false);
+        Assert(sevenDeathAge >= SevenDeathReady && !sevenDeathArmed && sevenRestartRemaining == 0,
+            "holding through the glitch cannot submit the retry");
+        TickSevenDeath(.02f, false, false);
+        Assert(sevenDeathArmed && SevenDeathPanelGlitch(1) == 0 && SevenDeathPanelGlitch(2.62f) > 0 &&
+            SevenDeathPanelGlitch(3) == 0, "the settled panel glitches briefly between readable intervals");
     }
 
     void VerifySevenSavePointAnimation()
@@ -1874,6 +1956,7 @@ public partial class KnightLevel
         }
         Assert(bossTrailObserved, "actual Boss damage leaves the previous health in the yellow trail");
         Assert(enemy.hp == 0 && hp > 0 && SevenExitOpen(), $"defeat Boss and open portal, hp={hp}, boss={enemy.hp}, x={x:F2}, y={y:F2}");
+        VerifySevenCombatStatus();
         var arenaCoin = coins.Find(coin => coin.stage == 7);
         if (!arenaCoin.taken)
         {

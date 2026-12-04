@@ -75,7 +75,7 @@ A/D 移动，S 下蹲，Space 跳跃，Shift 短冲闪避，S＋Shift 地面滑�
 
 停止 Play 并保存场景，使用菜单 **白模工作台 → 构建试玩（保留现有场景）**。macOS 输出为 `Build/DodgeStudy.app`，Windows 输出为 `Build/DodgeStudy.exe`。
 
-日常构建用 `BuildStudy.BuildExisting`。**不要使用 `BuildStudy.Run`**，它会重新生成默认白模并覆盖关卡编辑。
+日常构建用 `BuildStudy.BuildExisting`。在装有 Windows Build Support 的 Unity 编辑器中，用 `-batchmode -quit -buildTarget Win64 -executeMethod BuildStudy.BuildWindows` 构建 Windows x64 试玩包。**不要使用 `BuildStudy.Run`**，它会重新生成默认白模并覆盖关卡编辑。
 
 ## 来源与版本说明
 

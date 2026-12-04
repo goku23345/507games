@@ -16,7 +16,7 @@ public partial class KnightLevel
     {
         public string key;
         public Rect hitbox;
-        public GameObject visual;
+        public SpriteRenderer visual, halo;
     }
 
     sealed class SevenMapStairs
@@ -297,16 +297,21 @@ public partial class KnightLevel
 
     void BuildSevenMapGel(SevenRoom room, string id, Vector2 point)
     {
-        Color tint = new Color(.22f, .94f, .58f);
-        var root = SevenBox(room, "恢復凝膠拾取", point.x, point.y, -1.75f, .52f, .52f, .23f, tint);
-        SevenBox(room, "恢復十字／橫", point.x, point.y, -1.89f, .32f, .073f, .025f, Color.white).SetParent(root, true);
-        SevenBox(room, "恢復十字／直", point.x, point.y, -1.9f, .073f, .32f, .025f, Color.white).SetParent(root, true);
+        var visual = new GameObject("恢復凝膠拾取").AddComponent<SpriteRenderer>();
+        visual.transform.SetParent(room.root.transform, false);
+        visual.transform.position = new Vector3(point.x, point.y + PickupArt.PotionDisplayLift, -1.75f);
+        visual.sortingOrder = 2;
+        visual.sprite = PickupArt.Potion(clock);
+        var halo = new GameObject("藥瓶霓虹光圈").AddComponent<SpriteRenderer>();
+        halo.transform.SetParent(visual.transform, false);
+        halo.sprite = PickupArt.PotionHalo;
+        halo.sortingOrder = visual.sortingOrder - 1;
         var gel = new SevenMapGel
         {
-            key = "gel/" + id, visual = root.gameObject,
+            key = "gel/" + id, visual = visual, halo = halo,
             hitbox = new Rect(point - new Vector2(.26f, .26f), Vector2.one * .52f)
         };
-        gel.visual.SetActive(!sevenMapPickups.Contains(gel.key));
+        gel.visual.gameObject.SetActive(!sevenMapPickups.Contains(gel.key));
         room.gels.Add(gel);
     }
 
@@ -340,8 +345,8 @@ public partial class KnightLevel
         Rect body = PlayerBody();
         foreach (var gel in SevenCurrent.gels)
         {
-            if (!gel.visual.activeSelf || !gel.hitbox.Overlaps(body) || !sevenMapPickups.Add(gel.key)) continue;
-            gel.visual.SetActive(false);
+            if (!gel.visual.gameObject.activeSelf || !gel.hitbox.Overlaps(body) || !sevenMapPickups.Add(gel.key)) continue;
+            gel.visual.gameObject.SetActive(false);
             sevenGel++;
             sevenDirty = true;
             SevenSound(SevenTone.Pickup);
@@ -359,7 +364,7 @@ public partial class KnightLevel
         foreach (var room in sevenRooms)
             if (room != null)
                 foreach (var gel in room.gels)
-                    gel.visual.SetActive(!sevenMapPickups.Contains(gel.key));
+                    gel.visual.gameObject.SetActive(!sevenMapPickups.Contains(gel.key));
     }
 
     void BlockSevenMapObstacles(SevenRoom room)

@@ -163,15 +163,15 @@ public static class BuildStudy {
   trap.transform.position=new Vector3(51.3f,0,0);EditorUtility.SetDirty(trap);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();BuildCurrentPlayer();
  }
  public static void BuildExisting(){BuildCurrentPlayer();}
+ public static void BuildWindows(){BuildCurrentPlayer(BuildTarget.StandaloneWindows64);}
  [MenuItem("白模工作台/构建试玩（保留现有场景）")]
  public static void BuildFromMenu(){
   if(EditorApplication.isPlaying){Debug.LogError("请先停止 Play，再构建现有白模。");return;}
   EditorSceneManager.SaveOpenScenes();BuildCurrentPlayer();
  }
- static void BuildCurrentPlayer(){
-  bool mac=Application.platform==RuntimePlatform.OSXEditor;
-  var target=mac?BuildTarget.StandaloneOSX:BuildTarget.StandaloneWindows64;
-  var destination=mac?"Build/DodgeStudy.app":"Build/DodgeStudy.exe";
+ static void BuildCurrentPlayer(BuildTarget? requestedTarget=null){
+  var target=requestedTarget??(Application.platform==RuntimePlatform.OSXEditor?BuildTarget.StandaloneOSX:BuildTarget.StandaloneWindows64);
+  var destination=target==BuildTarget.StandaloneOSX?"Build/DodgeStudy.app":"Build/DodgeStudy.exe";
   if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone,target)){
    Debug.LogError("请在Unity Hub中为当前编辑器安装对应桌面平台的构建支持。");
    if(Application.isBatchMode)EditorApplication.Exit(1);return;

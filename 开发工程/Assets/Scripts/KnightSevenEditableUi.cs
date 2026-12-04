@@ -158,7 +158,7 @@ public partial class KnightLevel
                     DrawSevenTitle(titleTime);
                     break;
                 case NeonUiPage.Death:
-                    sevenDeathAge = (float)(Time.realtimeSinceStartupAsDouble % SevenDeathBlinkPeriod);
+                    sevenDeathAge = SevenDeathReady + (float)(Time.realtimeSinceStartupAsDouble % 51);
                     sevenRestartRemaining = variant == 1 ? SevenRestartDelay : 0;
                     DrawSevenDeath();
                     break;

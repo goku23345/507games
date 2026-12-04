@@ -5,14 +5,19 @@ public partial class KnightLevel
 {
     static readonly Rect NeonMenuBox = new Rect(349, 77, 582, 558);
     static readonly string[] SevenEvidenceCategories = { "歷史檔案", "現場影像", "活性樣本" };
-    static readonly string[] SevenEvidenceTitles = { "R-07 離線紀錄匣", "何晉的救援影像", "R-07 活性樣本" };
+    static readonly string[] SevenEvidenceTitles = { "回收體處置紀錄", "何晉的救援影像", "R-07 活性樣本" };
     static readonly string[][] SevenEvidencePages =
     {
         new[]
         {
-            "01／實驗用途\n\n編號 R-07 為回收型改造體，原定用於從受感染的組織抽取源質。紀錄匣保留停止運轉前的離線記錄。",
-            "02／末次檢測\n\n處理時已破壞 R-07 的主供能結構；末次檢測未錄得輸出。這是當時的處理判定，無法確認所有源質已失活。",
-            "03／處置紀錄\n\n回收體依棄置程序移交下層。沿用載體索引 R-07；移交後的檢測結果未收錄在此。"
+            "明曜能源 · 舊處理站\nFILE / R-07 · 機密\nReclaimer Disposal Log — Containment Wing",
+            "□▲/◆☆, 06:40 — Clear 處理完成\n主供能結構已破壞；觀測期間未檢出任何能源輸出。",
+            "核准轉運，連同感染殘骸一併棄置於舊處理站下層倉庫。\n確認失活，無須覆檢。",
+            "□▲/◆☆, 12:00 — Clear 清理完成\nA 組清理完畢。異常已排除，無後續。\n附近感染體殘骸接連消失，原因待查。",
+            "□▲/◆☆, 15:28 — Anomaly 異常\nB 區回報：觀測到緩慢拖行與捕食跡象。\n休眠回收組織正從殘骸緩慢取能，所得僅夠維生。",
+            "□▲/◆☆, 18:23 — Re-contain 重新收容\n回到 A 層。實驗室事故進行中，異常擴大。\n清理作業全面暫停，優先事項更改為重新收容。",
+            "仍具活性。\n血液攜帶人工培養回收微結構——\n避免傷口接觸。",
+            "判讀：那份紀錄判錯了。R-07 仍然活著。\n\nMINGYAO"
         },
         new[] { "救援現場記錄\n\n何晉在救援時保存現場影像。戰後的活動跡象與離線紀錄所載的最後一次檢測結果不同。" },
         new[] { "回收組織樣本\n\n何晉保存了這份回收組織。樣本仍可觀察到活性，不能用舊紀錄中的一次無輸出結果推定它已失活。" }
@@ -632,9 +637,30 @@ public partial class KnightLevel
     void DrawSevenDeath()
     {
         if (Event.current.type != EventType.Repaint) return;
-        SevenShade(.91f);
+        if (sevenDeathAge < SevenDeathFade) DrawSevenHud();
+        SevenShade(Mathf.SmoothStep(0, 1, sevenDeathAge / SevenDeathFade));
+        float transition = sevenDeathAge - SevenDeathGlitchStart;
+        bool panelVisible = transition >= SevenGlitchSwap;
+        if (panelVisible) DrawSevenDeathPanel(Mathf.Max(0, sevenDeathAge - SevenDeathReady));
+        DrawSevenScreenGlitch(transition, SevenGlitchSwap, SevenGlitchDuration, panelVisible, useCapture: false);
+    }
+
+    static float SevenDeathPanelGlitch(float age)
+    {
+        float cycle = Mathf.Repeat(age, 8.5f);
+        float burst = cycle < 5 ? cycle - 2.6f : cycle - 7.1f;
+        if (burst < 0 || burst >= .20f) return 0;
+        return burst < .07f ? .8f : burst < .12f ? 0 : .55f;
+    }
+
+    void DrawSevenDeathPanel(float age)
+    {
+        float glitch = SevenDeathPanelGlitch(age);
+        int frame = Mathf.FloorToInt(age * 36);
+        float offset = glitch * (frame % 2 == 0 ? 4 : -4);
         var panel = new Rect(360, 274, 560, 172);
         using var layout = NeonMoveGroup("screen.Death", "死亡面板", panel);
+        using var jitter = new NeonLayoutScope(this, "screen.Death", Matrix4x4.Translate(new Vector3(offset, 0, 0)));
         NeonTexture(panel, neonDeathBackground);
         var scanline = new Color(0, 0, 0, .24f);
         for (float y = panel.y + 1; y < panel.yMax - 1; y += 3)
@@ -642,20 +668,18 @@ public partial class KnightLevel
         NeonStroke(panel, NeonRed);
 
         var heading = new Rect(386, 302, 508, 32);
-        using (NeonMoveGroup("screen.Death.heading", "GAME OVER 標題", heading))
-        {
-            var glow = new Color(NeonRed.r, NeonRed.g, NeonRed.b, .16f);
-            for (int i = 0; i < 8; i++)
-            {
-                float angle = i * Mathf.PI / 4;
-                var position = heading.position + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 3;
-                DrawNeonDeathHeading(new Rect(position, heading.size), glow);
-            }
-            DrawNeonDeathHeading(heading, NeonRed);
-        }
+        using (NeonMoveGroup("screen.Death.heading", "死亡狀態標題", heading))
+            DrawSevenStatusText(heading, SevenDeathStatusText, 4, glitch, frame, Color.white, 1);
 
+        if (glitch > 0)
+        {
+            float row = panel.y + 14 + (frame % 9) * 15;
+            NeonFill(new Rect(panel.x + 6, row, panel.width * .65f, 2), NeonOpacity(NeonCyan, glitch * .7f));
+            NeonFill(new Rect(panel.center.x, row + 3, panel.width * .48f, 1), NeonOpacity(NeonMagenta, glitch));
+        }
+        if (sevenDeathAge < SevenDeathReady) return;
         Rect hint = NeonPlace("screen.Death.title", "按任意鍵提示", new Rect(386, 351, 508, 23));
-        float opacity = sevenRestartRemaining > 0 ? 1 : SevenDeathHintOpacity(sevenDeathAge);
+        float opacity = sevenRestartRemaining > 0 ? 1 : SevenDeathHintOpacity(age);
         NeonLabel(hint, "按任意鍵重來 / PRESS ANY KEY", 14,
             new Color(NeonMuted.r, NeonMuted.g, NeonMuted.b, opacity), TextAnchor.MiddleCenter);
         Rect feedback = NeonPlace("screen.Death.restarting", "重新開始回饋", new Rect(386, 391, 508, 20));
@@ -663,18 +687,4 @@ public partial class KnightLevel
             NeonLabel(feedback, "RESTARTING… / 重新開始", 15, NeonAmber, TextAnchor.MiddleCenter);
     }
 
-    void DrawNeonDeathHeading(Rect box, Color color)
-    {
-        const string title = "GAME OVER";
-        const int size = 23, tracking = 3;
-        // Press Start 2P uses square, fixed-width characters.
-        float advance = NeonTextWidth("M", size, true) + tracking;
-        float left = box.center.x - (advance * title.Length - tracking) * .5f;
-        foreach (char letter in title)
-        {
-            if (letter != ' ')
-                NeonLabel(new Rect(left, box.y, advance + 2, box.height), letter.ToString(), size, color, display: true);
-            left += advance;
-        }
-    }
 }

@@ -196,12 +196,12 @@ public partial class KnightLevel
         sevenGlitchCaptured = true;
     }
 
-    void DrawSevenScreenGlitch(float time, float swap, float end, bool swapped)
+    void DrawSevenScreenGlitch(float time, float swap, float end, bool swapped, bool useCapture = true)
     {
         if (Event.current.type != EventType.Repaint || time <= 0 || time >= end) return;
         float progress = swapped ? Mathf.InverseLerp(swap, end, time) : Mathf.InverseLerp(0, swap, time);
         float strength = Mathf.SmoothStep(0, 1, swapped ? 1 - progress : progress);
-        bool sampleFrame = !swapped && sevenGlitchCaptured;
+        bool sampleFrame = useCapture && !swapped && sevenGlitchCaptured;
 
         if (!sevenGlitchMaterialLoaded)
         {

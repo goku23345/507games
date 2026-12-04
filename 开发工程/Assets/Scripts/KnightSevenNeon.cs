@@ -676,11 +676,7 @@ public partial class KnightLevel
             }
             else NeonDiamond(icon.center, 6, tint, false);
         }
-        else
-        {
-            NeonFill(new Rect(icon.center.x - 5, icon.center.y - 1, 10, 2), tint);
-            NeonFill(new Rect(icon.center.x - 1, icon.center.y - 5, 2, 10), tint);
-        }
+        else PickupArt.DrawIcon(NeonPaintRect(icon), PickupArt.Potion(clock));
         NeonLabel(new Rect(box.x + 49, box.y, box.width - 51, box.height), $"x{count:00}", 23,
             count > 0 ? NeonAmber : NeonHint, numbers: true);
     }

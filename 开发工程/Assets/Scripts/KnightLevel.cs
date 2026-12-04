@@ -175,7 +175,9 @@ public partial class KnightLevel : MonoBehaviour {
   shaftCommitted=false;falls++;x=checkpointX[checkpoint];y=0;vy=0;hp=tuning.playerHP;roll=atk=-1;inv=1.2f;grounded=true;coyote=buffer=0;SyncPresentation();
   foreach(var e in foes)if(e.hp>0||(!doorOpen&&e==foes[0])){e.x=e.home;if(e.exitGuard){e.y=-18;ResetR07(e);}e.hp=e.maxHP;e.state=0;e.t=0;e.anim?.Play("Idle",0,0);}
   message="回到检查点 "+checkpoint+"，生命已恢复。";Debug.Log("RESPAWN checkpoint="+checkpoint+" x="+x); }
- Rect PlayerBody(){return new Rect(x-tuning.playerHalfWidth,y+tuning.playerBodyBottom,tuning.playerHalfWidth*2,sevenActive&&sevenLow ? SevenLowHeight : tuning.playerBodyHeight);}
+ Rect PlayerBody() => PlayerBodyAt(x, y, sevenActive && sevenLow);
+ Rect PlayerBodyAt(float px, float py, bool low) => new Rect(px - tuning.playerHalfWidth, py + tuning.playerBodyBottom,
+     tuning.playerHalfWidth * 2, low ? SevenLowHeight : tuning.playerBodyHeight);
  Rect EnemyBody(Foe e){return e.exitGuard ? BossLocalBox(e, -.48f, .70f, .06f, 2.56f) :
   new Rect(e.x-tuning.enemyHalfWidth,e.y+tuning.enemyBodyBottom,tuning.enemyHalfWidth*2,tuning.enemyBodyHeight);}
     Rect PlayerAttack()
@@ -186,7 +188,11 @@ public partial class KnightLevel : MonoBehaviour {
             tuning.attackReach - tuning.attackNear, tuning.attackHeight * postureScale);
     }
  Rect EnemyAttack(Foe e){return new Rect(e.face>0?e.x+tuning.enemyAttackNear:e.x-tuning.enemyAttackReach,e.y+tuning.enemyAttackBottom,tuning.enemyAttackReach-tuning.enemyAttackNear,tuning.enemyAttackHeight);}
- bool PlayerOverlaps(Foe e){return (e.x-x)*face>=0&&PlayerAttack().Overlaps(EnemyBody(e));}
+ bool PlayerOverlaps(Foe e)
+ {
+     Rect body = EnemyBody(e);
+     return PlayerBody().Overlaps(body) || (e.x - x) * face >= 0 && PlayerAttack().Overlaps(body);
+ }
  bool EnemyOverlaps(Foe e){return (x-e.x)*e.face>=0&&EnemyAttack(e).Overlaps(PlayerBody());}
  bool DodgeInvulnerable() => roll >= tuning.dodgeInvStart && roll <= tuning.dodgeInvEnd;
     bool EvadeContact()
@@ -207,6 +213,7 @@ public partial class KnightLevel : MonoBehaviour {
             };
         int before = hp;
         hp = Mathf.Max(0, hp - amount);
+        if (sevenActive && hp < before) sevenHudHurtTime = SevenHudHurtDuration;
         if (sustained) return amount;
         inv = tuning.hitInvulnerability;
         if (sevenActive && hp < before)
@@ -637,7 +644,8 @@ public partial class KnightLevel : MonoBehaviour {
   var enemy=foes[0];foreach(var f in foes)f.hp=0;enemy.hp=enemy.maxHP=tuning.enemyHP;enemy.y=0;enemy.state=0;x=20;y=0;face=1;combo=1;atk=tuning.attackWindup;
   enemy.x=22.19f;swingHits.Clear();AttackHit();Assert(enemy.hp==40,"front inside 2.20m center limit hits for 20");
   enemy.hp=60;enemy.x=22.21f;swingHits.Clear();AttackHit();Assert(enemy.hp==60,"beyond front rectangle boundary misses");
-  enemy.x=19.9f;swingHits.Clear();AttackHit();Assert(enemy.hp==60,"behind target cannot be hit despite overlapping body edge");
+  enemy.x=19.9f;swingHits.Clear();AttackHit();Assert(enemy.hp==40,"a strike connects when the player overlaps the foe");
+  enemy.hp=60;enemy.x=19.3f;swingHits.Clear();AttackHit();Assert(enemy.hp==60,"a foe behind and clear of the player is outside the strike");
   enemy.x=21;enemy.y=1.71f;swingHits.Clear();AttackHit();Assert(enemy.hp==60,"nonoverlapping vertical ranges miss");
   enemy.y=1.69f;swingHits.Clear();AttackHit();Assert(enemy.hp==40,"overlapping vertical edge hits");
   enemy.y=0;enemy.hp=60;atk=.11f;swingHits.Clear();AttackHit();Assert(enemy.hp==60,"attack windup deals no damage");

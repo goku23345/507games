@@ -222,8 +222,8 @@ public static class SevenMapCatalog
         Enemy(room, "entrance-melee", X(410), bottom, 3.25f);
         Enemy(room, "ledge-ranged", X(970), bottom + platformHeight, 1.8f, true);
         Enemy(room, "shaft-melee", X(1420), bottom, 3.25f);
-        room.Items.Add(new SevenMapItem(SevenMapKind.Gel, "underground-supply", "入口補給",
-            new Vector2(X(240), bottom + .65f), Vector2.one * .52f));
+        room.Items.Add(new SevenMapItem(SevenMapKind.Gel, "underground-supply", "高台下補給",
+            new Vector2(X(842.5f), bottom + .65f), Vector2.one * .52f));
         Coin(room, 1, lift.transform.position.x, bottom + 1.1f, true);
         Coin(room, 2, X(1890), lift.top + .85f, true);
         return room;

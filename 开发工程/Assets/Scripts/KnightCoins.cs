@@ -14,7 +14,8 @@ public partial class KnightLevel
         public string mapKey;
         public CoinSpot spot;
         public bool taken;
-        public Transform shape;
+        public SpriteRenderer renderer;
+        public Transform shape => renderer.transform;
     }
 
     [Serializable] sealed class PixelFxAtlas { public PixelFxFrame[] frames; public PixelFxMetadata meta; }
@@ -32,7 +33,6 @@ public partial class KnightLevel
 
     readonly List<WorldCoin> coins = new List<WorldCoin>();
     readonly List<CoinBurst> coinBursts = new List<CoinBurst>();
-    Material coinGold;
     Sprite[] coinBurstSprites;
     float[] coinBurstDurations;
     int coinsTaken, sevenCoinMask, sevenOmittedCoinMask, sevenBaseCoinCount, sevenAddedCoinCount;
@@ -42,21 +42,13 @@ public partial class KnightLevel
     void AddWorldCoin(CoinSpot spot, Transform parent = null, int stage = 0, string mapId = null)
     {
         int id = mapId != null ? SevenCoinTotal + sevenAddedCoinCount++ : sevenActive ? sevenBaseCoinCount++ : coins.Count;
-        var shape = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        shape.name = $"金幣 {id + 1:00}" + (spot.bonus ? " / 獎勵" : "");
-        Destroy(shape.GetComponent<Collider>());
+        var shape = new GameObject($"金幣 {id + 1:00}" + (spot.bonus ? " / 獎勵" : ""));
         shape.transform.SetParent(parent, false);
-        shape.transform.localScale = new Vector3(.36f, .055f, .36f);
-        if (coinGold == null)
-        {
-            coinGold = Mat(new Color(1, .72f, .08f));
-            coinGold.EnableKeyword("_EMISSION");
-            coinGold.SetColor("_EmissionColor", new Color(.5f, .27f, .015f));
-        }
-        shape.GetComponent<Renderer>().sharedMaterial = coinGold;
+        var renderer = shape.AddComponent<SpriteRenderer>();
+        renderer.sortingOrder = 2;
         var coin = new WorldCoin
         {
-            id = id, stage = stage, spot = spot, shape = shape.transform,
+            id = id, stage = stage, spot = spot, renderer = renderer,
             mapKey = mapId == null ? null : MapCoinPrefix + mapId
         };
         coin.taken = CoinWasCollected(coin);
@@ -96,7 +88,7 @@ public partial class KnightLevel
     {
         if (coin.taken) return;
         coin.shape.position = new Vector3(coin.spot.x, coin.spot.y + .045f * Mathf.Sin(clock * 3 + coin.id), -2.1f);
-        coin.shape.rotation = Quaternion.Euler(90, 0, clock * 35 + coin.id * 17);
+        coin.renderer.sprite = PickupArt.Coin(clock, coin.id);
     }
 
     void PresentCoins()

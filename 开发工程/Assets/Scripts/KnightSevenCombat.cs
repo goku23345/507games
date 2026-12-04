@@ -437,11 +437,22 @@ public partial class KnightLevel
     bool SevenSlashOverlaps(Foe enemy, RectInt[] hitBoxes, out Vector2 contact)
     {
         Rect body = EnemyBody(enemy);
+        var placement = SevenSlashAt(x, y);
         if (hitBoxes != null)
-            return SlashOverlaps(body, hitBoxes, SevenCurrentSlash, SevenSlashAt(x, y), out contact);
-        bool hit = PlayerOverlaps(enemy);
-        contact = hit ? SlashContactPoint(body, PlayerAttack()) : default;
-        return hit;
+            return SevenStrikeOverlaps(body, hitBoxes, SevenCurrentSlash, placement, out contact);
+        Rect strike = PlayerBody().Overlaps(body) ? PlayerBody() : PlayerAttack();
+        contact = SlashContactPoint(body, strike);
+        return PlayerOverlaps(enemy);
+    }
+
+    bool SevenStrikeOverlaps(Rect body, RectInt[] boxes, SevenSlashTiming timing, SevenSlashPlacement placement,
+        out Vector2 contact)
+    {
+        if (SlashOverlaps(body, boxes, timing, placement, out contact)) return true;
+        Rect wielder = PlayerBodyAt(placement.position.x, placement.position.y, placement.posture < 1f);
+        if (!wielder.Overlaps(body)) return false;
+        contact = SlashContactPoint(body, wielder);
+        return true;
     }
 
     static bool SlashOverlaps(Rect body, RectInt[] hitBoxes, SevenSlashTiming timing, SevenSlashPlacement placement,
@@ -734,6 +745,7 @@ public partial class KnightLevel
                 ApplySevenSlashDamage(enemy, combo, contact, SevenSlashAt(x, y).direction, ref sevenSlashContact);
             enemy.moving = false;
             if (e.hp == 0 || sevenStage == 6 && enemy != activeUnderground) continue;
+            if (sevenCrescentHeld.Contains(e) && !BossIsIntangible(e)) continue;
             if (e.exitGuard) TickBoss(e, dt);
             else
             {
@@ -756,7 +768,7 @@ public partial class KnightLevel
         foreach (var effect in sevenSlashEffects)
         {
             if (!effect.IsContinuingActive || effect.continuingHits.Contains(e) ||
-                !SlashOverlaps(body, effect.timing.HitBoxes(effect.age), effect.timing, effect.placement, out Vector2 contact)) continue;
+                !SevenStrikeOverlaps(body, effect.timing.HitBoxes(effect.age), effect.timing, effect.placement, out Vector2 contact)) continue;
             effect.continuingHits.Add(e);
             ApplySevenSlashDamage(enemy, effect.strike, contact, effect.placement.direction, ref effect.soundContact);
             if (e.hp == 0) break;
@@ -788,7 +800,7 @@ public partial class KnightLevel
             }
             if (hp > 0) BeginSevenImpact(playerHurt: false);
         }
-        if (e.hp != 0) return;
+        if (e.hp != 0 || before == 0) return;
         if (e.exitGuard) BeginR07Defeat(e);
         else
         {
@@ -797,6 +809,7 @@ public partial class KnightLevel
         }
         if (e.exitGuard)
         {
+            sevenBossDefeatAge = 0;
             SevenMessage("Boss 已擊敗。向右進入傳送門。");
             Debug.Log("SEVEN_BOSS_DEFEATED");
         }

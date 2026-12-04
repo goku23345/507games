@@ -62,6 +62,10 @@ public partial class KnightLevel
     Material sevenTitleMotion;
     bool sevenTitleLoaded;
     float sevenTitleAge;
+    const float SevenBootBlack = .45f, SevenBootFade = .24f, SevenBootPageDuration = 2f;
+    int sevenBootPage;
+    float sevenBootAge;
+    bool SevenBootActive => sevenBootPage < 2;
 
     void StartSevenTitle()
     {
@@ -72,6 +76,16 @@ public partial class KnightLevel
 
     void StepSevenTitle(float dt, bool pressed)
     {
+        if (SevenBootActive)
+        {
+            sevenBootAge += dt;
+            if (sevenBootAge >= SevenBootPageDuration)
+            {
+                sevenBootPage++;
+                sevenBootAge -= SevenBootPageDuration;
+            }
+            return;
+        }
         sevenTitleAge += dt;
         if (!pressed || SevenScreenGlitchActive) return;
         SevenSound(SevenTone.Accept);
@@ -166,6 +180,11 @@ public partial class KnightLevel
         LoadSevenTitleArt();
         NeonFill(SevenTitleCanvas, Color.black);
         using var display = new NeonLayoutScope(this, "screen.Title", SevenFrontEndFit());
+        if (!previewTime.HasValue && SevenBootActive)
+        {
+            DrawSevenBootWarning();
+            return;
+        }
         float t = previewTime ?? sevenTitleAge;
         var entrance = new SevenTitleEntrance(t);
 
@@ -180,6 +199,29 @@ public partial class KnightLevel
             DrawSevenFrontEndArtwork(t, entrance, SevenFrontEndArt.Title);
         }
 
+    }
+
+    void DrawSevenBootWarning()
+    {
+        if (sevenBootAge <= SevenBootBlack) return;
+        bool first = sevenBootPage == 0;
+        Color accent = first ? NeonAmber : NeonCyan;
+        NeonLabel(new Rect(170, 137, 940, 60), "警告", 44, accent);
+        NeonLabel(new Rect(172, 203, 940, 32), "WARNING · READ BEFORE PLAY", 20, NeonMuted);
+        NeonFill(new Rect(172, 255, 936, 2), accent);
+        string heading = first ? "01 · 光敏性癲癇警告 / PHOTOSENSITIVITY" : "02 · 健康遊戲忠告 / HEALTH NOTICE";
+        NeonLabel(new Rect(172, 283, 936, 46), heading, 26, accent);
+        string body = first
+            ? "本作品含有高頻閃爍與閃爍光影。\n光敏性癲癇及光敏性人群請謹慎觀看。"
+            : "抵制不良遊戲，拒絕盜版遊戲。注意自我保護，謹防受騙上當。\n適度遊戲益腦，沉迷遊戲傷身。合理安排時間，享受健康生活。";
+        NeonLabel(new Rect(172, 349, 940, 94), body, 24, NeonInk, TextAnchor.UpperLeft, wrap: true);
+        string detail = first
+            ? "This work contains strobing lights and rapid flashing visuals.\nPlease stop playing if you are photosensitive or have epilepsy."
+            : "本公司積極履行《網絡遊戲行業防沉迷自律公約》。";
+        NeonLabel(new Rect(172, 457, 940, 70), detail, 19, NeonMuted, TextAnchor.UpperLeft, wrap: true);
+        NeonLabel(new Rect(172, 627, 940, 23), "NEON DISTRICT · BOOT SEQUENCE 00 / BUILD 0.1 · MINGYAO FILE SYSTEM", 13, NeonMuted);
+        float opacity = Mathf.Clamp01(Mathf.Min(sevenBootAge - SevenBootBlack, SevenBootPageDuration - sevenBootAge) / SevenBootFade);
+        if (opacity < 1) NeonFill(SevenTitleCanvas, new Color(0, 0, 0, 1 - opacity));
     }
 
     void DrawSevenFrontEndArtwork(float time, SevenTitleEntrance entrance, SevenFrontEndArt art)

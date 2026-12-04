@@ -144,6 +144,13 @@ public partial class KnightLevel
         foreach (var trap in room.traps)
             PresentSpikeVisuals(trap.module, trap.time, trap.strip, trap.teeth);
         PresentCoins();
+        foreach (var gel in room.gels)
+        {
+            if (!gel.visual.gameObject.activeSelf) continue;
+            gel.visual.sprite = PickupArt.Potion(clock);
+            float pulse = .88f + .12f * Mathf.Sin(clock * Mathf.PI);
+            gel.halo.color = new Color(1, 1, 1, pulse);
+        }
         if (room.key != null)
         {
             room.key.gameObject.SetActive(!sevenHasKey);
@@ -351,7 +358,11 @@ public partial class KnightLevel
         if (started)
         {
             if (sevenScreen == SevenScreen.Play && sevenCutTime == 0) DrawSevenParryFeedback();
-            DrawSevenHud();
+            float strength = sevenHudHurtTime / SevenHudHurtDuration;
+            float age = SevenHudHurtDuration - sevenHudHurtTime;
+            Vector3 offset = new Vector3(Mathf.Round(Mathf.Cos(age * 92f) * 7f * strength),
+                Mathf.Round(Mathf.Sin(age * 115f) * 4f * strength), 0);
+            using (new NeonLayoutScope(this, "hud", Matrix4x4.Translate(offset))) DrawSevenHud();
         }
 
         var room = SevenCurrent;
@@ -403,6 +414,11 @@ public partial class KnightLevel
         else if (sevenScreen != SevenScreen.Play) DrawSevenMenu();
         else if (started && !paused && Event.current.type == EventType.Repaint)
         {
+            if (sevenEndingRemaining > 0)
+            {
+                DrawSevenCredits();
+                return;
+            }
             if (sevenOutskirtsLessonOpen)
             {
                 DrawSevenOutskirtsLesson();
@@ -414,6 +430,7 @@ public partial class KnightLevel
                 if (sevenStageTitleTime > 0) DrawSevenStageTitle();
                 if (sevenDirectionCueTime > 0) DrawSevenDirectionCue(SevenRouteDirection());
             }
+            DrawSevenBossDefeatStatus();
         }
     }
 

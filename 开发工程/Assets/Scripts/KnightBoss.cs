@@ -15,7 +15,8 @@ public partial class KnightLevel
     const float R07WindCrystalHitStart = .71f, R07WindCrystalEnd = .88f;
 
     const float R07RamStart = .310f, R07RamEnd = .425f;
-    const float R07WarningSeconds = .36f;
+    const float R07WarningSeconds = .24f;
+    const float R07UprightHold = .32f;
     const int R07Transforming = 6;
     const float R07BeamCharge = .36f, R07BeamLock = R07BeamCharge + 1f;
     const float R07BeamStart = R07BeamLock + .4f, R07BeamEnd = R07BeamStart + .32f;
@@ -520,7 +521,7 @@ public partial class KnightLevel
         {
             b.t += dt;
             b.y = Mathf.Max(BossSupport(b.x, b.y), b.y - 12f * dt);
-            if (b.t >= R07View.Get("phase-absorption").Seconds)
+            if (b.t >= R07View.Get("phase-absorption").Seconds + R07UprightHold)
             {
                 r07PhaseReturn = R07PhaseReturnTime;
                 BeginR07Move(b, R07Move.Ultimate, x >= b.x ? 1 : -1);
@@ -639,7 +640,13 @@ public partial class KnightLevel
         if (b.state == R07Transforming && b.hp > 0)
         {
             b.root.gameObject.SetActive(true);
-            b.r07.Show("phase-absorption", b.t, b.face);
+            float riseEnd = R07View.Get("phase-absorption").Seconds;
+            if (b.t < riseEnd) b.r07.Show("phase-absorption", b.t, b.face);
+            else
+            {
+                b.r07.Show("idle", b.t - riseEnd, b.face);
+                b.r07.ShowPhaseTwoGlow();
+            }
             b.r07.ShowWarning(-1);
             b.warning.gameObject.SetActive(false);
             return;
@@ -687,7 +694,7 @@ public partial class KnightLevel
         }
 
         bool cannon = BossMove(b) == R07Move.Ultimate;
-        b.r07.ShowWarning(b.hp > 0 && b.state == 1 ? Mathf.InverseLerp(-R07WarningSeconds, BossWindup(b), b.t) : -1);
+        b.r07.ShowWarning(b.hp > 0 && !cannon && b.state == 1 && b.t < 0 ? 1 + b.t / R07WarningSeconds : -1);
         Rect area = BossDanger(b);
         b.warning.gameObject.SetActive(b.hp > 0 && !cannon && !BossIsBeam(b) && area.width > 0);
         if (!b.warning.gameObject.activeSelf) return;

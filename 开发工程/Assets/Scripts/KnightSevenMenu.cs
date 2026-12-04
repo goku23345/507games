@@ -4,7 +4,8 @@ using UnityEngine;
 public partial class KnightLevel
 {
     enum SevenScreen { Play, Main, Pause, Controls, Inventory, Item, Evidence, Read, Settings, Save, Load, Confirm, Results, Title }
-    enum SevenTone { Select, Accept, Hit, Heal, WorldCue, SlashSwing, SlashEnemy, SlashWall, Parry, BossLatch, BossLand, BossArmorLock, Dash, Pickup, Count }
+    enum SevenTone { Select, Accept, Hit, Heal, WorldCue, SlashSwing, SlashEnemy, SlashWall, Parry, BossEntrance, BossLatch, BossLand, BossArmorLock, Dash, Pickup,
+        StatusLock, Count }
     enum SevenNotice { Info, Warning, Saved, Recovery, Evade }
     enum SevenBossMusicState { Stopped, Playing, Fading }
     const float SevenBossMusicFadeDuration = 3f;
@@ -67,6 +68,7 @@ public partial class KnightLevel
         sevenMusic.clip = Resources.Load<AudioClip>("CombatAudio/boss-r07-loop");
         sevenMusic.loop = true;
         sevenBossMusicIntro.playOnAwake = sevenMusic.playOnAwake = sevenSfx.playOnAwake = false;
+        sevenTones[(int)SevenTone.StatusLock] = Resources.Load<AudioClip>("CombatAudio/status-lock");
         sevenTones[(int)SevenTone.WorldCue] = CreateSevenTone("World cue", 490, 880, .10f);
         sevenTones[(int)SevenTone.Select] = Resources.Load<AudioClip>("NeonUI/select");
         sevenTones[(int)SevenTone.Accept] = Resources.Load<AudioClip>("NeonUI/confirm");
@@ -78,6 +80,7 @@ public partial class KnightLevel
         sevenTones[(int)SevenTone.Dash] = Resources.Load<AudioClip>("CombatAudio/dash");
         sevenTones[(int)SevenTone.Pickup] = Resources.Load<AudioClip>("CombatAudio/pickup");
         sevenTones[(int)SevenTone.Parry] = Resources.Load<AudioClip>("CombatAudio/glass-break-sfx");
+        sevenTones[(int)SevenTone.BossEntrance] = Resources.Load<AudioClip>("BossR07/entrance-voice");
         sevenTones[(int)SevenTone.BossLatch] = Resources.Load<AudioClip>("BossR07/intro-latch");
         sevenTones[(int)SevenTone.BossLand] = Resources.Load<AudioClip>("BossR07/intro-landing");
         sevenTones[(int)SevenTone.BossArmorLock] = Resources.Load<AudioClip>("BossR07/intro-servo");
@@ -123,6 +126,7 @@ public partial class KnightLevel
             SevenTone.Select => .4f,
             SevenTone.Accept => 1.35f,
             SevenTone.Pickup => .56f,
+            SevenTone.Dash => 1.45f,
             SevenTone.SlashSwing => .6f,
             SevenTone.SlashEnemy => .65f,
             SevenTone.SlashWall => .5f,
@@ -227,7 +231,7 @@ public partial class KnightLevel
     void UpdateSevenMenuMusic()
     {
         if (sevenMenuMusic == null || sevenMenuMusic.clip == null) return;
-        bool onMenu = !SevenNewGameTransitionActive && !started && (sevenScreen == SevenScreen.Title || SevenUsesOpeningBackdrop(sevenScreen));
+        bool onMenu = !SevenNewGameTransitionActive && !started && ((sevenScreen == SevenScreen.Title && !SevenBootActive) || SevenUsesOpeningBackdrop(sevenScreen));
         if (onMenu && !sevenMenuMusic.isPlaying)
         {
             sevenMenuMusic.volume = 0;
@@ -488,7 +492,7 @@ public partial class KnightLevel
         bool back = Input.GetKeyDown(KeyCode.Escape);
         bool menu = back || Input.GetKeyDown(SevenPadPause);
         bool bag = Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(SevenPadBag);
-        if (sevenCutTime > 0) return true;
+        if (sevenCutTime > 0 || sevenEndingRemaining > 0) return true;
         if (sevenScreen == SevenScreen.Play)
         {
             if (sevenBriefing == SevenBriefing.Archive && menu)
