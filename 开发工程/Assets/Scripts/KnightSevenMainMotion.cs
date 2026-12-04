@@ -92,7 +92,11 @@ public partial class KnightLevel
     void StartSevenDifficulty(SevenDifficulty difficulty)
     {
         sevenDifficulty = difficulty;
+        if (SevenNewGameTransitionActive) return;
+        openingSkipHeld = 0;
+        openingRevealing = openingFinished = false;
         sevenNewGameTransitionAge = 0;
+        PrepareSevenOpening();
         ClearSevenInput();
     }
 

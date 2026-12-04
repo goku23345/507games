@@ -80,6 +80,7 @@ public partial class KnightLevel
             coinsTaken++;
             if (sevenActive)
             {
+                SevenSound(SevenTone.Pickup);
                 if (coin.mapKey == null) sevenCoinMask |= 1 << coin.id;
                 else sevenMapPickups.Add(coin.mapKey);
                 sevenDirty = true;

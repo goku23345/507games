@@ -21,15 +21,17 @@ public partial class KnightLevel
     int sevenClearedRooms, sevenWhiteboxSeen, sevenArchivePage;
     SevenBriefing sevenBriefing;
     float sevenBossIntroRemaining, sevenEndingRemaining;
-    bool sevenBossSaveAttempted;
+    bool sevenBossSaveAttempted, sevenRamPending;
 
-    bool SevenWhiteboxInputLocked => sevenBriefing != SevenBriefing.None || sevenBossIntroRemaining > 0 || sevenEndingRemaining > 0;
+    bool SevenPromptOpen => sevenBriefing != SevenBriefing.None || sevenOutskirtsLessonOpen;
+    bool SevenWhiteboxInputLocked => R07PhaseLocked || sevenBriefing != SevenBriefing.None || sevenBossIntroRemaining > 0 || sevenEndingRemaining > 0;
 
     void ResetSevenWhiteboxRoom(SevenRoom room)
     {
         sevenBriefing = SevenBriefing.None;
         sevenBossIntroRemaining = sevenEndingRemaining = 0;
         sevenBossSaveAttempted = false;
+        sevenRamPending = room.ramDoorPanel != null && (sevenClearedRooms & (1 << 4)) == 0;
         if (room.ramDoorPanel != null)
             SetSevenRamDoor(room, (sevenClearedRooms & (1 << 4)) != 0);
     }
@@ -43,10 +45,20 @@ public partial class KnightLevel
 
     void OpenSevenBriefing(SevenBriefing briefing)
     {
+        HoldSevenHeroPose();
+        foreach (var enemy in SevenCurrent.enemies)
+            if (enemy.shooting && enemy.foe.state == 1) CancelSevenShotWindup(enemy);
         sevenBriefing = briefing;
         sevenArchivePage = 0;
         CancelSevenSlash();
         ClearSevenBufferedActions();
+    }
+
+    void HoldSevenHeroPose()
+    {
+        previousX = x;
+        previousY = y;
+        sevenDodgeFrom = sevenDodgeTo;
     }
 
     void ClearSevenBufferedActions()
@@ -93,7 +105,7 @@ public partial class KnightLevel
             {
                 sevenComplete = true;
                 sevenEvidence |= SevenFootage | SevenSample;
-                sevenCompletionWriteFailed = !SaveSevenCheckpoint(SevenCheckpoint.Complete, sevenGel);
+                sevenCompletionWriteFailed = !SaveSevenCheckpoint(SevenCheckpoint.Complete, SevenMaximumGel);
                 BeginSevenCut(2, "Boss 已擊敗 · 返回地下門");
             }
             return true;
@@ -106,8 +118,12 @@ public partial class KnightLevel
             OpenSevenBriefing(SevenBriefing.Spikes);
             return true;
         }
-        if (sevenStage == 4 && (sevenWhiteboxSeen & SevenRamRead) == 0 && SevenCurrent.ramDoorPanel.gameObject.activeSelf)
+        if (sevenRamPending && NearSeven(SevenCurrent.ramDoorBounds.center.x, SevenCurrent.portalY, 1.85f))
         {
+            sevenRamPending = false;
+            foreach (var enemy in SevenCurrent.enemies)
+                if (enemy.rammer) ResetSevenActor(enemy, false);
+            if ((sevenWhiteboxSeen & SevenRamRead) != 0) return false;
             sevenWhiteboxSeen |= SevenRamRead;
             OpenSevenBriefing(SevenBriefing.Ram);
             return true;
@@ -117,6 +133,7 @@ public partial class KnightLevel
 
     void DrawSevenWhiteboxScript()
     {
+        if (R07PhaseLocked) return;
         if (sevenBossIntroRemaining > 0)
         {
             if (SevenBossIntroAge >= 4.03f && SevenBossIntroAge < 4.75f)
@@ -198,6 +215,7 @@ public partial class KnightLevel
                 }
                 if (e.face > 0 && sweep.xMax >= SevenCurrent.ramDoorBounds.xMin)
                 {
+                    enemy.deathAt = clock;
                     e.hp = 0;
                     e.state = 4;
                     enemy.health.Observe(0);
@@ -226,5 +244,5 @@ public partial class KnightLevel
     }
 
     bool AtSevenRammerReset() => sevenStage == 4 && SevenCurrent.ramDoorPanel.gameObject.activeSelf &&
-        SevenClear() && NearSeven(SevenCurrent.ramDoorBounds.center.x, SevenCurrent.startY, 1.85f);
+        SevenClear() && NearSeven(SevenCurrent.ramDoorBounds.center.x, SevenCurrent.portalY, 1.85f);
 }

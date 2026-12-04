@@ -208,7 +208,13 @@ public sealed class NeonUiLayoutWindow : EditorWindow
             Vector2 delta = (e.mousePosition - dragStart) / scale;
             delta = new Vector2(Mathf.Round(delta.x / dragBox.parentScale.x), Mathf.Round(delta.y / dragBox.parentScale.y));
             Rect updated = dragBox.adjusted;
-            if (resizing) updated.size += delta;
+            if (resizing && dragBox.id == NeonUiLayout.MainPortraitId)
+            {
+                Vector2 basis = dragBox.original.size;
+                float factor = Vector2.Dot(updated.size + delta, basis) / basis.sqrMagnitude;
+                updated.size = basis * Mathf.Max(.01f, factor);
+            }
+            else if (resizing) updated.size += delta;
             else updated.position += delta;
             UpdateBox(dragBox, updated, resizing ? "調整 UI 尺寸" : "移動 UI");
             e.Use();
@@ -265,8 +271,18 @@ public sealed class NeonUiLayoutWindow : EditorWindow
             {
                 updated.x = NumberField(9, top + 37, "X", updated.x);
                 updated.y = NumberField(width / 2 + 4, top + 37, "Y", updated.y);
-                updated.width = NumberField(9, top + 59, "寬", updated.width);
-                updated.height = NumberField(width / 2 + 4, top + 59, "高", updated.height);
+                if (current.id == NeonUiLayout.MainPortraitId)
+                {
+                    GUI.Label(new Rect(9, top + 59, 95, 18), "等比例大小 (%)");
+                    float percent = 100 * current.adjusted.height / current.original.height;
+                    float value = EditorGUI.DelayedFloatField(new Rect(110, top + 59, 89, 18), percent);
+                    if (value != percent) updated.size = current.original.size * (Mathf.Max(1, value) / 100);
+                }
+                else
+                {
+                    updated.width = NumberField(9, top + 59, "寬", updated.width);
+                    updated.height = NumberField(width / 2 + 4, top + 59, "高", updated.height);
+                }
                 if (change.changed)
                 {
                     UpdateBox(current, updated, "調整 UI 版面");

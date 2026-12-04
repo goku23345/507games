@@ -40,13 +40,12 @@ public partial class KnightLevel
             var lane = boss.root.Find("R-07 cannon warning lane").GetComponent<SpriteRenderer>();
             var reticle = boss.root.Find("R-07 cannon charge reticle").GetComponent<SpriteRenderer>();
             bool cannon = move == R07Move.Ultimate;
-            Assert((cannon ? !ring.enabled && lane.enabled && reticle.enabled :
-                ring.enabled && ring.color.a > .5f && !lane.enabled && !reticle.enabled) &&
+            Assert(ring.enabled && ring.color.a >= .6f && lane.enabled == cannon && reticle.enabled == cannon &&
                 !boss.warning.gameObject.activeSelf,
                 "the correct warning precedes " + move);
             TickBoss(boss, R07WarningSeconds * .5f + .005f);
             PresentR07(boss);
-            Assert(!ring.enabled && lane.enabled == cannon && hp == tuning.playerHP,
+            Assert(ring.enabled && lane.enabled == cannon && hp == tuning.playerHP,
                 "the cannon warning persists through windup and all warning effects are harmless for " + move);
         }
 
@@ -203,6 +202,17 @@ public partial class KnightLevel
         TickBoss(boss, .02f);
         Assert(boss.x > boss.home && hp == tuning.playerHP - tuning.r07RamDamage,
             "shoulder hit is swept along the authored root motion");
+        PlaceR07Test(boss, R07Move.RamAxe, .30f, 1.92f);
+        TickBoss(boss, .02f);
+        Assert(Mathf.Approximately(sevenActive ? sevenHitStop : r07LegacyHitStop, .12f),
+            "phase-two shoulder contact freezes for 0.12 seconds");
+        Assert(hp == tuning.playerHP - tuning.r07ComboShoulderDamage, "combo shoulder uses reduced damage");
+        for (int i = 0; i < 110 && boss.bossHits != 3; i++) TickR07TestWithInputs(-boss.face);
+        int comboHealth = tuning.playerHP - tuning.r07ComboShoulderDamage - tuning.r07AxeDamage;
+        Assert(boss.bossHits == 3 && hp == comboHealth && r07AxeAirborne,
+            "a shoulder hit guarantees the rising axe through hurt immunity and attempted escape");
+        while (boss.t < R07AxeEnd + .01f) TickBoss(boss, SevenStep);
+        Assert(hp == comboHealth, "the rest of the axe sweep cannot score a third hit");
         PlaceR07Test(boss, R07Move.Ram, .30f, -.6f);
         TickBoss(boss, .02f);
         Assert(hp == tuning.playerHP, "shoulder afterimages behind the boss are harmless");
@@ -341,6 +351,8 @@ public partial class KnightLevel
             Assert(hp == tuning.playerHP - tuning.r07AxeDamage && r07WallSlamBoss == boss &&
                 r07KnockDirection == direction && vy > 0 && Mathf.Abs(r07KnockTo - x) > 12f,
                 "a diagonal axe knockback can reach either wall across the arena " + direction);
+            Assert(Mathf.Approximately(sevenActive ? sevenHitStop : r07LegacyHitStop, SevenPlayerHitStopDuration),
+                "the follow-up axe keeps its regular hit stop");
             for (int i = 0; i < 45 && R07KnockbackActive; i++) TickR07TestWithInputs(-direction);
             Assert(r07WallRecovery == R07WallRecovery.Falling && r07WallSlamBoss == null &&
                 Mathf.Abs(x - r07KnockTo) < .001f && r07ShakeRemaining > 0,
@@ -375,17 +387,49 @@ public partial class KnightLevel
         Assert(groundMoves == ((1 << (int)R07Move.Ram) | (1 << (int)R07Move.Triglav) | (1 << (int)R07Move.Shockwave)) &&
             Mathf.Abs(boss.bossRamScale * R07RamTravel - R07MaxRamTravel) < .002f,
             "distant same-level targets add the long shoulder charge to the rotation");
-        boss.hp = boss.maxHP / 2;
         PlaceR07Test(boss, R07Move.Palm, R07PalmEnd, 9);
         boss.state = 3;
-        TickBoss(boss, .02f);
-        Assert(BossMove(boss) == R07Move.Palm && !boss.bossHalfHealthUltimateUsed,
-            "crossing half health lets an ongoing skill finish its recovery");
-        boss.t = Mathf.Max(BossClip(boss).Seconds, R07PalmEnd + tuning.bossRecovery);
-        TickBoss(boss, .02f);
-        TickBoss(boss, .02f);
-        Assert(BossMove(boss) == R07Move.Ultimate && boss.bossHalfHealthUltimateUsed && boss.bossPhaseMoves == 0,
-            "the fixed half-health ultimate takes the first opening without counting toward the next ultimate");
+        var transformation = R07View.Get("phase-absorption");
+        int thresholdDamage = ApplyFoeHealthDamage(boss, boss.maxHP);
+        Assert(thresholdDamage == 1 && BossIsIntangible(boss) && boss.hp == boss.maxHP / 2 &&
+            boss.state == R07Transforming && transformation.Count == 30,
+            "a threshold-crossing hit immediately interrupts and starts the protected transformation");
+        for (int i = 0; i < transformation.Count; i++)
+        {
+            PresentR07(boss);
+            var actor = boss.root.Find("R-07 body").GetComponent<SpriteRenderer>();
+            Assert(actor.sprite == transformation.sprites[0, i] && ApplyFoeHealthDamage(boss, 20) == 0 &&
+                hp == tuning.playerHP, "transformation frame stays visible and harmless " + i);
+            float frameTime = transformation.frames[i].ms * .001f + .00001f;
+            if (i == 12)
+            {
+                Vector2 heldPosition = new Vector2(x, y);
+                if (sevenActive) PresentSeven(); else Present();
+                Vector3 focused = cam.transform.position;
+                TickR07TestWithInputs(-1);
+                if (sevenActive) PresentSeven(); else Present();
+                Assert(R07PhaseLocked && new Vector2(x, y) == heldPosition && atk < 0 && roll < 0 &&
+                    (!sevenActive || sevenSlashInputs.Count == 0),
+                    "movement, dodge and attack input are discarded during the phase cutscene");
+                Assert(Mathf.Abs(focused.x - boss.x) < .25f && Mathf.Abs(cam.orthographicSize - 3.35f) < .01f &&
+                    Vector3.Distance(focused, cam.transform.position) > .005f,
+                    "the phase cutscene frames R-07 and shakes during absorption");
+                frameTime -= SevenStep;
+            }
+            TickBoss(boss, frameTime);
+        }
+        Assert(BossMove(boss) == R07Move.Ultimate && boss.state == 1 && !BossIsIntangible(boss) &&
+            boss.bossHalfHealthUltimateUsed && boss.bossPhaseMoves == 0 && ApplyFoeHealthDamage(boss, 20) == 10,
+            "the transformation chains into the compulsory armored cannon without spending a rotation slot");
+        PresentR07(boss);
+        var phaseMaterial = new MaterialPropertyBlock();
+        boss.root.Find("R-07 body").GetComponent<SpriteRenderer>().GetPropertyBlock(phaseMaterial);
+        Assert(!R07PhaseLocked && phaseMaterial.GetFloat("_PhaseGlow") == 1,
+            "the finished transformation unlocks input and lights the phase-two body");
+        boss.state = 2;
+        Assert(ApplyFoeHealthDamage(boss, 20) == 10, "the firing cannon takes half damage");
+        boss.state = 3;
+        Assert(ApplyFoeHealthDamage(boss, 20) == 20, "cannon recovery restores full damage");
         for (int cycle = 0; cycle < 2; cycle++)
         {
             groundMoves = 0;
@@ -401,7 +445,7 @@ public partial class KnightLevel
         TickBoss(boss, .02f);
         Assert(!boss.bossShotActive && hp == tuning.playerHP, "shockwave charging is harmless");
         TickBoss(boss, .02f);
-        Assert(boss.bossShotActive && boss.bossShotVelocity.y > 0, "shockwave fires toward a player on a higher tier");
+        Assert(boss.bossShotActive && boss.bossShotVelocity.y > 0 && Mathf.Abs(boss.bossShotVelocity.magnitude - 14f) < .001f, "shockwave fires toward a player on a higher tier");
         for (int i = 0; i < 25; i++) TickBoss(boss, .02f);
         Assert(!boss.bossShotActive && hp == tuning.playerHP - tuning.r07ShockwaveDamage &&
             boss.bossSurfaceHits == 0, "the projectile stops on the player without fabricating wall damage");
@@ -409,7 +453,7 @@ public partial class KnightLevel
         PlaceR07Test(boss, R07Move.Shockwave, R07ShockRelease - .01f, 7, 0);
         y += boss.y + R07ShockAnchor.y - PlayerBody().center.y;
         inv = 2;
-        for (int i = 0; i < 85 && (i < 2 || boss.bossShotActive); i++) TickBoss(boss, .02f);
+        for (int i = 0; i < 200 && (i < 2 || boss.bossShotActive); i++) TickBoss(boss, .02f);
         Assert(!boss.bossShotActive && boss.bossSurfaceHits == 1,
             "a missed shockwave hitting the arena wall triggers a fracture");
 
@@ -500,6 +544,11 @@ public partial class KnightLevel
             Assert(r07WallSlamBoss == boss && R07KnockbackActive && (destination - x) * direction > 5 &&
                 hp == tuning.playerHP - tuning.r07SweepDamage - tuning.r07SweepCrystalDamage && boss.bossHits == 3,
                 "crystal follow-up deals separate damage through the slash's hit immunity and launches to the wall " + direction);
+            float contactX = x, contactAge = boss.t;
+            Assert(Mathf.Approximately(sevenActive ? sevenHitStop : r07LegacyHitStop, .12f),
+                "phase-two Wind burst freezes for 0.12 seconds");
+            for (int i = 0; i < 5; i++) TickR07TestWithInputs(-direction);
+            Assert(x == contactX && boss.t == contactAge, "Wind holds both actors before wall launch");
             for (int i = 0; i < 45 && R07KnockbackActive; i++) TickR07TestWithInputs(-direction);
             Assert(Mathf.Abs(x - destination) < .001f && r07WallSlamBoss == null &&
                 !R07KnockbackActive && r07ShakeRemaining > 0 && !grounded &&
@@ -620,6 +669,38 @@ public partial class KnightLevel
         else Tick(.02f, move, true, true, true, true, interact: true);
     }
 
+    void VerifySevenCrescentCounter(Foe boss)
+    {
+        // This combat fixture enters the arena directly, bypassing the earlier healing lesson.
+        sevenWhiteboxSeen |= SevenHealRead;
+        foreach (int aim in new[] { -1, 1 })
+        {
+            boss.hp = boss.maxHP;
+            ResetR07(boss);
+            PlaceSevenPlayer(boss.home + aim * 1.1f, SevenCurrent.startY);
+            PlaceR07Test(boss, R07Move.Palm, .29f, aim * 1.1f, aim: aim);
+            face = -aim;
+            sevenParry = .10f;
+            TickBoss(boss, SevenStep);
+            Assert(boss.bossCancelled && SevenParryHoldsInput, "a guarded palm opens the counter window " + aim);
+            SevenInput(attack: true);
+            SevenInput(attack: true);
+            Assert(sevenCrescentQueued && sevenSlashInputs.Count == 0, "repeat presses reserve a single crescent " + aim);
+            int contacts = 0, previous = boss.hp;
+            for (int i = 0; i < 210 && (sevenCrescentQueued || sevenCrescentAge >= 0); i++)
+            {
+                SevenInput();
+                if (boss.hp < previous) contacts++;
+                previous = boss.hp;
+            }
+            Assert(contacts == 4 && sevenCrescentAge < 0 && !sevenCrescentQueued && atk < 0,
+                "crescent resolves four distinct contacts and returns control " + aim + " hits=" + contacts);
+        }
+        ResetR07(boss);
+        boss.hp = boss.maxHP;
+        PlaceSevenPlayer(SevenBossIntroStopX, SevenCurrent.startY);
+    }
+
     IEnumerator VerifyR07Seven()
     {
         while (!PrepareSevenUnderground()) yield return null;
@@ -627,6 +708,11 @@ public partial class KnightLevel
         OpenSevenRoom(6);
         UpdateSevenCombatMusic(.5f);
         Assert(sevenStageMusicScheduled && sevenStageMusicGain == 1, "stage music starts at normal volume");
+        Assert(sevenStageMusicIntro.clip.name == "stage-run-intro" && sevenStageMusic.clip.name == "stage-run-loop" &&
+            sevenStageMusic.loop && !sevenStageMusicIntro.loop &&
+            sevenStageMusicIntro.clip.samples == 338688 && sevenStageMusic.clip.samples == 1016064 &&
+            sevenStageMusic.clip.frequency == 44100 && sevenStageMusicIntro.clip.frequency == 44100,
+            "Run! starts on its opening phrase and repeats the complete beat-aligned arrangement");
         BeginSevenCut(7, "");
         TickSevenCut(.18f);
         UpdateSevenCombatMusic(.18f);
@@ -654,6 +740,7 @@ public partial class KnightLevel
         Assert(bossEngaged && sevenBossIntroRemaining == 0, "the reveal returns controls and starts combat");
         var boss = SevenCurrent.enemies[0].foe;
         Assert(boss.maxHP == tuning.bossHP * 3, "stage seven keeps its authored health multiplier");
+        VerifySevenCrescentCounter(boss);
         VerifyR07Combat(boss);
         PlaceR07Test(boss, R07Move.RamAxe, R07AxeFrameTime(12) + .01f, -2.7f);
         boss.state = 2;

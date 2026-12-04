@@ -1,0 +1,470 @@
+{
+  "frames": [
+    {
+      "filename": "blue-crescent-combo-01",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 1
+    },
+    {
+      "filename": "blue-crescent-combo-02",
+      "frame": {
+        "x": 160,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 2
+    },
+    {
+      "filename": "blue-crescent-combo-03",
+      "frame": {
+        "x": 320,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 3
+    },
+    {
+      "filename": "blue-crescent-combo-04",
+      "frame": {
+        "x": 480,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 4
+    },
+    {
+      "filename": "blue-crescent-combo-05",
+      "frame": {
+        "x": 640,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 5
+    },
+    {
+      "filename": "blue-crescent-combo-06",
+      "frame": {
+        "x": 800,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 6
+    },
+    {
+      "filename": "blue-crescent-combo-07",
+      "frame": {
+        "x": 960,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 7
+    },
+    {
+      "filename": "blue-crescent-combo-08",
+      "frame": {
+        "x": 1120,
+        "y": 0,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 8
+    },
+    {
+      "filename": "blue-crescent-combo-09",
+      "frame": {
+        "x": 0,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 9
+    },
+    {
+      "filename": "blue-crescent-combo-10",
+      "frame": {
+        "x": 160,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 10
+    },
+    {
+      "filename": "blue-crescent-combo-11",
+      "frame": {
+        "x": 320,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 11
+    },
+    {
+      "filename": "blue-crescent-combo-12",
+      "frame": {
+        "x": 480,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 12
+    },
+    {
+      "filename": "blue-crescent-combo-13",
+      "frame": {
+        "x": 640,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 13
+    },
+    {
+      "filename": "blue-crescent-combo-14",
+      "frame": {
+        "x": 800,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 14
+    },
+    {
+      "filename": "blue-crescent-combo-15",
+      "frame": {
+        "x": 960,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 15
+    },
+    {
+      "filename": "blue-crescent-combo-16",
+      "frame": {
+        "x": 1120,
+        "y": 120,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 16
+    },
+    {
+      "filename": "blue-crescent-combo-17",
+      "frame": {
+        "x": 0,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 17
+    },
+    {
+      "filename": "blue-crescent-combo-18",
+      "frame": {
+        "x": 160,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 18
+    },
+    {
+      "filename": "blue-crescent-combo-19",
+      "frame": {
+        "x": 320,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 19
+    },
+    {
+      "filename": "blue-crescent-combo-20",
+      "frame": {
+        "x": 480,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 20
+    },
+    {
+      "filename": "blue-crescent-combo-21",
+      "frame": {
+        "x": 640,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 21
+    },
+    {
+      "filename": "blue-crescent-combo-22",
+      "frame": {
+        "x": 800,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 22
+    },
+    {
+      "filename": "blue-crescent-combo-23",
+      "frame": {
+        "x": 960,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 23
+    },
+    {
+      "filename": "blue-crescent-combo-24",
+      "frame": {
+        "x": 1120,
+        "y": 240,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 24
+    },
+    {
+      "filename": "blue-crescent-combo-25",
+      "frame": {
+        "x": 0,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 25
+    },
+    {
+      "filename": "blue-crescent-combo-26",
+      "frame": {
+        "x": 160,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 26
+    },
+    {
+      "filename": "blue-crescent-combo-27",
+      "frame": {
+        "x": 320,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 27
+    },
+    {
+      "filename": "blue-crescent-combo-28",
+      "frame": {
+        "x": 480,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 28
+    },
+    {
+      "filename": "blue-crescent-combo-29",
+      "frame": {
+        "x": 640,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 29
+    },
+    {
+      "filename": "blue-crescent-combo-30",
+      "frame": {
+        "x": 800,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 30
+    },
+    {
+      "filename": "blue-crescent-combo-31",
+      "frame": {
+        "x": 960,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 31
+    },
+    {
+      "filename": "blue-crescent-combo-32",
+      "frame": {
+        "x": 1120,
+        "y": 360,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 32
+    },
+    {
+      "filename": "blue-crescent-combo-33",
+      "frame": {
+        "x": 0,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 33
+    },
+    {
+      "filename": "blue-crescent-combo-34",
+      "frame": {
+        "x": 160,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 34
+    },
+    {
+      "filename": "blue-crescent-combo-35",
+      "frame": {
+        "x": 320,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 35
+    },
+    {
+      "filename": "blue-crescent-combo-36",
+      "frame": {
+        "x": 480,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 36
+    },
+    {
+      "filename": "blue-crescent-combo-37",
+      "frame": {
+        "x": 640,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 37
+    },
+    {
+      "filename": "blue-crescent-combo-38",
+      "frame": {
+        "x": 800,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 41,
+      "sourceSlot": 38
+    },
+    {
+      "filename": "blue-crescent-combo-39",
+      "frame": {
+        "x": 960,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 39
+    },
+    {
+      "filename": "blue-crescent-combo-40",
+      "frame": {
+        "x": 1120,
+        "y": 480,
+        "w": 160,
+        "h": 120
+      },
+      "duration": 42,
+      "sourceSlot": 40
+    }
+  ],
+  "meta": {
+    "image": "blue-crescent-combo.png",
+    "size": {
+      "w": 1280,
+      "h": 600
+    },
+    "scale": "1",
+    "pixelfx": {
+      "fps": 24,
+      "loop": false,
+      "frameSize": [
+        160,
+        120
+      ],
+      "pivot": [
+        80,
+        60
+      ],
+      "pivotUnits": "pixels from top-left",
+      "sourceRecording": "录屏2026-12-03 11.05.31.mov",
+      "frameCount": 40,
+      "durationSeconds": 1.6666666666666667,
+      "previewRepeatGapMs": 690,
+      "reconstruction": "Video-based. Alpha and occluded colors estimated from the preview."
+    }
+  }
+}

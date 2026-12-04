@@ -1,15 +1,19 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Video;
 
 public partial class KnightLevel
 {
     const float SevenGlitchSwap = .16f, SevenGlitchDuration = .34f;
-    const float SevenNewGameBlackIn = 1.05f, SevenNewGameTextIn = .50f;
-    const float SevenNewGameTextHold = .95f, SevenNewGameTextOut = .55f, SevenNewGameBlackOut = 1.10f;
-    const float SevenNewGameTextFade = SevenNewGameBlackIn + SevenNewGameTextIn + SevenNewGameTextHold;
-    const float SevenNewGameReveal = SevenNewGameTextFade + SevenNewGameTextOut;
-    const float SevenNewGameTransitionDuration = SevenNewGameReveal + SevenNewGameBlackOut;
+    const float SevenNewGameBlackIn = 1.05f, SevenNewGameBlackOut = 1.10f;
+    const float SevenOpeningSkipDuration = 1f;
+    // Land after each dissolve or panel pan, with its dialogue in view.
+    static readonly double[] OpeningShotTimes = { 8.48, 19.68, 22.72, 25.48, 29.12, 31.96, 34.96 };
+    int nextOpeningShot;
+    float openingSkipHeld;
+    VideoPlayer openingMovie;
+    bool openingFinished, openingRevealing;
     static readonly int SevenGlitchId = Shader.PropertyToID("_Glitch");
     RenderTexture sevenGlitchFrame;
     Material sevenGlitchMaterial;
@@ -23,37 +27,118 @@ public partial class KnightLevel
     bool SevenGlitchesIntoPlay => !sevenTesting && !SevenScreenGlitchActive &&
         (SevenUsesOpeningBackdrop(sevenScreen) || sevenScreen is SevenScreen.Load or SevenScreen.Confirm);
 
-    bool StepSevenNewGameTransition(float dt)
+    void PrepareSevenOpening()
     {
-        if (!SevenNewGameTransitionActive) return false;
-        float previous = sevenNewGameTransitionAge;
-        sevenNewGameTransitionAge += dt;
-        if (previous < SevenNewGameReveal && sevenNewGameTransitionAge >= SevenNewGameReveal)
-            BeginSeven(false);
-        if (sevenNewGameTransitionAge >= SevenNewGameTransitionDuration)
-        {
-            sevenNewGameTransitionAge = -1;
-            ClearSevenInput();
-        }
-        return true;
+        nextOpeningShot = 0;
+        var host = new GameObject("Opening movie");
+        host.transform.SetParent(transform, false);
+        var audio = host.AddComponent<AudioSource>();
+        audio.playOnAwake = false;
+        audio.volume = sevenMusicVolume;
+        openingMovie = host.AddComponent<VideoPlayer>();
+        openingMovie.playOnAwake = false;
+        openingMovie.source = VideoSource.Url;
+        openingMovie.url = new System.Uri(System.IO.Path.Combine(Application.streamingAssetsPath, "opening.mp4")).AbsoluteUri;
+        openingMovie.renderMode = VideoRenderMode.APIOnly;
+        openingMovie.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;
+        openingMovie.audioOutputMode = VideoAudioOutputMode.AudioSource;
+        openingMovie.SetTargetAudioSource(0, audio);
+        openingMovie.loopPointReached += OnSevenOpeningEnded;
+        openingMovie.errorReceived += OnSevenOpeningError;
+        openingMovie.Prepare();
     }
 
-    static (float black, float text) SevenNewGameTransitionOpacity(float age)
+    void OnSevenOpeningEnded(VideoPlayer player) => openingFinished = true;
+
+    void OnSevenOpeningError(VideoPlayer player, string reason)
     {
-        float black = SevenTitleProgress(age, 0, SevenNewGameBlackIn) *
-            (1 - SevenTitleProgress(age, SevenNewGameReveal, SevenNewGameTransitionDuration));
-        float text = SevenTitleProgress(age, SevenNewGameBlackIn, SevenNewGameBlackIn + SevenNewGameTextIn) *
-            (1 - SevenTitleProgress(age, SevenNewGameTextFade, SevenNewGameReveal));
-        return (black, text);
+        Debug.LogWarning("Opening movie: " + reason);
+        openingFinished = true;
+    }
+
+    void ReleaseSevenOpening()
+    {
+        if (openingMovie == null) return;
+        openingMovie.loopPointReached -= OnSevenOpeningEnded;
+        openingMovie.errorReceived -= OnSevenOpeningError;
+        openingMovie.Stop();
+        Destroy(openingMovie.gameObject);
+        openingMovie = null;
+    }
+
+    void OnApplicationFocus(bool focused)
+    {
+        if (!focused) openingSkipHeld = 0;
+    }
+
+    bool StepSevenNewGameTransition(float dt, bool escapeHeld = false, bool nextShotPressed = false)
+    {
+        if (!SevenNewGameTransitionActive) return false;
+        sevenNewGameTransitionAge += dt;
+        if (openingRevealing)
+        {
+            if (sevenNewGameTransitionAge >= SevenNewGameBlackOut)
+            {
+                sevenNewGameTransitionAge = -1;
+                ClearSevenInput();
+            }
+            return true;
+        }
+        if (sevenNewGameTransitionAge < SevenNewGameBlackIn) return true;
+        float movieDt = Mathf.Min(dt, sevenNewGameTransitionAge - SevenNewGameBlackIn);
+        openingSkipHeld = escapeHeld ? openingSkipHeld + movieDt : 0;
+        if (nextShotPressed && !openingFinished && openingMovie.isPrepared && openingMovie.canSetTime)
+        {
+            // Keep the cursor ahead of outstanding seeks when F is tapped rapidly.
+            while (nextOpeningShot < OpeningShotTimes.Length && OpeningShotTimes[nextOpeningShot] <= openingMovie.time)
+                nextOpeningShot++;
+            if (nextOpeningShot < OpeningShotTimes.Length) openingMovie.time = OpeningShotTimes[nextOpeningShot++];
+            else openingFinished = true;
+        }
+        if (openingFinished || openingSkipHeld >= SevenOpeningSkipDuration)
+        {
+            ReleaseSevenOpening();
+            openingRevealing = true;
+            sevenNewGameTransitionAge = 0;
+            BeginSeven(false);
+        }
+        else if (openingMovie.isPrepared && !openingMovie.isPlaying) openingMovie.Play();
+        return true;
     }
 
     void DrawSevenNewGameTransition()
     {
-        var (black, text) = SevenNewGameTransitionOpacity(sevenNewGameTransitionAge);
-        SevenShade(black);
-        if (text <= 0) return;
-        using var display = new NeonLayoutScope(this, null, SevenFrontEndFit());
-        DrawSevenMainLabel(SevenTitleCanvas, "假裝這裡有開場動畫...", 32, text, TextAnchor.MiddleCenter);
+        float opacity = openingRevealing ? 1 - Mathf.Clamp01(sevenNewGameTransitionAge / SevenNewGameBlackOut) :
+            Mathf.Clamp01(sevenNewGameTransitionAge / SevenNewGameBlackIn);
+        SevenShade(opacity);
+        if (openingRevealing || sevenNewGameTransitionAge < SevenNewGameBlackIn) return;
+        Matrix4x4 previous = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        if (openingMovie != null && openingMovie.texture != null && openingMovie.frame >= 0)
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), openingMovie.texture, ScaleMode.ScaleToFit, false);
+
+        // Keep the ring circular and anchor the prompt to the safe corner on ultrawide screens too.
+        Rect safe = Screen.safeArea;
+        float scale = Mathf.Min(safe.width / 1280f, safe.height / 720f);
+        Vector2 corner = new Vector2(safe.xMax, Screen.height - safe.yMin);
+        GUI.matrix = Matrix4x4.TRS(corner, Quaternion.identity, new Vector3(scale, scale, 1));
+        Color before = GUI.color;
+        GUI.color = new Color(.015f, .025f, .055f, .80f);
+        GUI.DrawTexture(new Rect(-344, -62, 320, 40), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(-336, -62, 145, 40), "F  下一個鏡頭", NeonTextStyle(18, Color.white, TextAnchor.MiddleCenter));
+        GUI.Label(new Rect(-196, -62, 129, 40), "長按 Esc 跳過", NeonTextStyle(18, Color.white, TextAnchor.MiddleRight));
+        const int marks = 32;
+        int filled = Mathf.FloorToInt(marks * Mathf.Clamp01(openingSkipHeld / SevenOpeningSkipDuration));
+        for (int i = 0; i < marks; i++)
+        {
+            float angle = i * (2 * Mathf.PI / marks);
+            float x = -45 + 11 * Mathf.Sin(angle), y = -42 - 11 * Mathf.Cos(angle);
+            GUI.color = i < filled ? NeonCyan : new Color(.42f, .46f, .53f);
+            GUI.DrawTexture(new Rect(Mathf.Round(x) - 1, Mathf.Round(y) - 1, 3, 3), Texture2D.whiteTexture);
+        }
+        GUI.color = before;
+        GUI.matrix = previous;
     }
 
     void BeginSevenScreenGlitch(Action change)

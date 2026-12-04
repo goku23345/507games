@@ -14,8 +14,8 @@ public class CombatTuning : ScriptableObject {
  public float playerHalfWidth=.3f,playerBodyBottom=.05f,playerBodyHeight=1.7f;
  public float enemyHalfWidth=.35f,enemyBodyBottom=.05f,enemyBodyHeight=1.8f;
  [Header("R-07") ]
- public float bossRecovery=1.6f;
- public int r07PalmDamage=19,r07SweepDamage=22,r07BeamDamage=20,r07RamDamage=25,r07AxeDamage=30;
+ public float bossRecovery=1.05f;
+ public int r07PalmDamage=19,r07SweepDamage=22,r07BeamDamage=20,r07RamDamage=25,r07ComboShoulderDamage=22,r07AxeDamage=25;
  public int r07SweepCrystalDamage=22;
  public int r07ShockwaveDamage=22;
  [Header("敌人攻击")]

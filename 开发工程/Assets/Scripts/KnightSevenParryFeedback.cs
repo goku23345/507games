@@ -24,7 +24,7 @@ public partial class KnightLevel
         get
         {
             if (sevenParryFeedbackAge < 0) return 0;
-            float age = sevenParryFeedbackAge + (sevenTesting ? 0 : accumulator);
+            float age = sevenParryFeedbackAge + (sevenTesting || SevenPromptOpen ? 0 : accumulator);
             if (age < SevenParrySpeedUpEnd) return 1 - Mathf.Pow(1 - age / SevenParrySpeedUpEnd, 3);
             return Mathf.SmoothStep(1, 0, Mathf.InverseLerp(SevenParrySpeedUpEnd, SevenParryCameraReturnEnd, age));
         }
@@ -35,6 +35,7 @@ public partial class KnightLevel
 
     void LoadSevenParryFeedback()
     {
+        LoadPixelFxAtlas("AttackFx/blue-crescent-combo", CrescentPPU, out sevenCrescentSprites, out sevenCrescentDurations);
         LoadPixelFxAtlas("ParryFx/divine-shield-c98761e0", 25,
             out sevenParryShieldSprites, out sevenParryShieldDurations);
         LoadPixelFxAtlas("ParryFx/pixel-glitch-burst-v2", 31f / SevenParryBurstScale,
@@ -116,6 +117,8 @@ public partial class KnightLevel
 
     void ReleaseSevenParrySprites()
     {
+        if (sevenCrescentSprites != null)
+            foreach (var sprite in sevenCrescentSprites) Destroy(sprite);
         if (sevenParryShieldSprites != null)
             foreach (var sprite in sevenParryShieldSprites) Destroy(sprite);
         if (sevenParryBurstSprites != null)

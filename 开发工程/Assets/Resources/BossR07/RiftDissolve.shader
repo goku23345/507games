@@ -11,6 +11,8 @@ Shader "UnderTheMask/R07RiftDissolve"
         [PerRendererData] _RiftCutoff ("Dissolve", Range(0, 1)) = 0
         [PerRendererData] _RiftCharge ("Glow", Range(0, 1)) = 0
         [PerRendererData] _RiftEcho ("Echo", Range(0, 1)) = 0
+        [PerRendererData] _PhaseGlow ("Phase Two Glow", Range(0, 1)) = 0
+        [PerRendererData] _PhaseFrame ("Phase Sprite Bounds", Vector) = (0, 0, 1, 1)
         [PerRendererData] _RiftRegion ("Sprite Region", Vector) = (0, 1, 0, 0)
     }
 
@@ -33,7 +35,20 @@ Shader "UnderTheMask/R07RiftDissolve"
 
             float4 _MainTex_TexelSize;
             float _RiftCutoff, _RiftCharge, _RiftEcho;
-            float4 _RiftRegion;
+            float4 _RiftRegion, _PhaseFrame;
+            float _PhaseGlow;
+
+            float NeighborAlpha(float2 uv, float2 offset)
+            {
+                return SampleSpriteTexture(clamp(uv + offset, _PhaseFrame.xy, _PhaseFrame.zw)).a;
+            }
+
+            float HaloCoverage(float2 uv, float radius)
+            {
+                float2 stepUV = _MainTex_TexelSize.xy * radius;
+                return max(max(NeighborAlpha(uv, float2(stepUV.x, 0)), NeighborAlpha(uv, float2(-stepUV.x, 0))),
+                           max(NeighborAlpha(uv, float2(0, stepUV.y)), NeighborAlpha(uv, float2(0, -stepUV.y))));
+            }
 
             fixed4 RiftSprite(v2f input) : SV_Target
             {
@@ -51,6 +66,18 @@ Shader "UnderTheMask/R07RiftDissolve"
                 float3 color = lerp(lerp(pixel.rgb, charged, _RiftCharge), float3(.89, .48, 1), spark);
                 color = lerp(color, input.color.rgb * (.51 + .49 * step(.36, pixel.r)), _RiftEcho);
                 float alpha = pixel.a * visible;
+                if (_PhaseGlow > .5)
+                {
+                    float pulse = .90 + .10 * sin(_Time.y * 3.2);
+                    float luminance = dot(pixel.rgb, float3(.30, .59, .11));
+                    color += float3(.27, .035, .42) * (.45 + luminance) * pulse;
+                    float inner = HaloCoverage(input.texcoord, 1.5);
+                    float outer = HaloCoverage(input.texcoord, 3.5);
+                    float halo = max(inner * .82, outer * .30) * pulse * input.color.a;
+                    halo *= visible * (1 - _RiftCutoff) * (1 - pixel.a);
+                    float3 violet = lerp(float3(.46, .13, .95), float3(.88, .48, 1), inner);
+                    return fixed4(color * alpha + violet * halo, alpha + halo);
+                }
                 return fixed4(color * alpha, alpha);
             }
             ENDCG

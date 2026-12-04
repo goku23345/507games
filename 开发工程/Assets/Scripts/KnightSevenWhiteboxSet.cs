@@ -12,7 +12,7 @@ public partial class KnightLevel
             if (room.artStage == 5)
             {
                 var sprite = room.stageSprites["d2-broken"];
-                float scale = SevenMapCatalog.OfficePropPixelsPerUnit;
+                float scale = sprite.rect.height / SevenMapCatalog.RamDoorHeight;
                 DrawSevenNaturalSprite(room, sprite, x - sprite.rect.width / scale * .5f,
                     y + sprite.rect.height / scale, SevenMechanismOrder, scale);
             }

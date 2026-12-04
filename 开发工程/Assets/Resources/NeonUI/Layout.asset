@@ -37,3 +37,6 @@ MonoBehaviour:
   - id: title.prompt
     offset: {x: -5, y: -7}
     scale: {x: 1, y: 1}
+  - id: screen.Main.character
+    offset: {x: -212, y: -23.000006}
+    scale: {x: 1.6, y: 1.6}

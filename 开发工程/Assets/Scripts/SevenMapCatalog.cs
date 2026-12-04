@@ -51,7 +51,12 @@ public static class SevenMapCatalog
     public const string MainScenePath = "Assets/Scenes/DodgeStudy.unity";
     public const string LowerScenePath = "Assets/Scenes/LowerPassage.unity";
     public const float HubSpawn = 2.5f, DoorX = 4.3f, TunnelClearance = 1.08f, TunnelHeight = 14f;
-    public const float KeyPickupOffset = (592f - 451.5f) / OfficePropPixelsPerUnit;
+    public const float OfficeDeskLeftPixel = 1240f, OfficeDeskTopPixel = 247f;
+    // The desk image is 608 px wide. Its work surface starts at row 225 below the wall shelf.
+    const float OfficeDeskCenterPixel = OfficeDeskLeftPixel + 304f;
+    public const float KeyWorldPixelsPerUnit = 32f;
+    public static readonly Vector2 KeyFrameSize = new Vector2(72f, 60f) / KeyWorldPixelsPerUnit;
+    static float OfficeTabletopY => (StageGroundPixel(5) - OfficeDeskTopPixel - 225f) / OfficePropPixelsPerUnit;
 
     public static SevenMapStage Create(int stage, WhiteboxLift lift = null)
     {
@@ -95,7 +100,8 @@ public static class SevenMapCatalog
                 Floor(room, "ground", StageArtX(5, 0), StageArtX(5, StageCanvasWidth), 0, true);
                 Coin(room, 1, StageArtX(5, 465), .85f);
                 room.Items.Add(new SevenMapItem(SevenMapKind.Key, "underground-key", "地下門鑰匙",
-                    new Vector2(StageArtX(5, 1494), KeyPickupOffset), Vector2.one * .49f));
+                    new Vector2(StageArtX(5, OfficeDeskCenterPixel) + (252f - 304f) / OfficePropPixelsPerUnit,
+                        OfficeTabletopY + .05f + KeyFrameSize.y * .5f), KeyFrameSize));
                 return room;
             case 6 when lift != null:
                 return CreateUnderground(lift);
@@ -158,8 +164,10 @@ public static class SevenMapCatalog
     public const float RamDoorX = 28.8f, RamBaitX = 23f;
 
     public const float StagePixelsPerUnit = 48f, StageCanvasWidth = 2172f;
-    public const float RamDoorHeight = 2.15f, RamDoorSourceHeight = 251f;
-    public const float OfficePropPixelsPerUnit = 344f / RamDoorHeight;
+    // Match the clear opening of the adjoining gate (133 px), excluding its tall upper housing.
+    public const float RamDoorSourceHeight = 251f;
+    public const float RamDoorHeight = (133f / StagePixelsPerUnit) * (RamDoorSourceHeight / 230f);
+    public const float OfficePropPixelsPerUnit = 160f;
     const float OfficePixelsPerUnit = 64f;
     public const float StageThreeRaisedFloor = 43f / StagePixelsPerUnit;
     public const float LiftCanvasCenter = 1698.5f, LiftUpperDeckLeft = 1820f;
@@ -206,7 +214,7 @@ public static class SevenMapCatalog
 
         var upperDeck = lift.transform.parent.Find("Lift upper exit").GetComponent<WhiteboxPlatform>();
         Floor(room, "scene/Lift upper exit", X(LiftUpperDeckLeft), X(StageCanvasWidth), lift.top, false, upperDeck);
-        Floor(room, "supply-corridor", X(0), X(1786), bottom, true);
+        Floor(room, "supply-corridor", X(0), X(StageCanvasWidth), bottom, true);
         Floor(room, "ambush-ledge", X(734), X(1230), bottom + platformHeight);
         room.Items.Add(new SevenMapItem(SevenMapKind.Stairs, "ambush-stairs", "高台樓梯",
             new Vector2(X(674.5f), bottom), new Vector2(155 / StagePixelsPerUnit, platformHeight)));

@@ -663,7 +663,19 @@ public partial class KnightLevel
         Rect icon = new Rect(box.x + 11, box.y + 8, 31, 31);
         NeonCutRect(icon, tint, 6);
         NeonCutRect(new Rect(icon.x + 2, icon.y + 2, 27, 27), new Color32(7, 20, 33, 255), 4);
-        if (isKey) NeonDiamond(icon.center, 6, tint, false);
+        if (isKey)
+        {
+            if (sevenKeyGlintFrames != null && sevenKeyGlintFrames.Length > 0)
+            {
+                var frame = SevenKeyGlintFrame;
+                Rect rect = frame.rect;
+                var texture = frame.texture;
+                var uv = new Rect(rect.x / texture.width, rect.y / texture.height,
+                    rect.width / texture.width, rect.height / texture.height);
+                GUI.DrawTextureWithTexCoords(NeonPaintRect(new Rect(icon.center.x - 22, icon.center.y - 18, 44, 36)), texture, uv);
+            }
+            else NeonDiamond(icon.center, 6, tint, false);
+        }
         else
         {
             NeonFill(new Rect(icon.center.x - 5, icon.center.y - 1, 10, 2), tint);

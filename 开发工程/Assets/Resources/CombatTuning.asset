@@ -42,13 +42,14 @@ MonoBehaviour:
   enemyHalfWidth: 0.35
   enemyBodyBottom: 0.05
   enemyBodyHeight: 1.8
-  bossRecovery: 1.6
+  bossRecovery: 1.05
   r07PalmDamage: 19
   r07SweepDamage: 22
   r07SweepCrystalDamage: 22
   r07BeamDamage: 20
   r07RamDamage: 25
-  r07AxeDamage: 30
+  r07ComboShoulderDamage: 22
+  r07AxeDamage: 25
   r07ShockwaveDamage: 22
   enemyChase: 1.6
   enemyWindup: 0.8

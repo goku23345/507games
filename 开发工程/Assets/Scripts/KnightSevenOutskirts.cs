@@ -73,6 +73,7 @@ public partial class KnightLevel
             return false;
 
         if (x < pipe.xMin - SevenOutskirtsPipeCueReach || x >= pipe.xMax || y > pipe.yMin + 3f) return false;
+        HoldSevenHeroPose();
         sevenOutskirtsLessonOpen = true;
         ClearSevenInput();
         return true;

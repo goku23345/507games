@@ -22,8 +22,10 @@ public partial class KnightLevel
         float loadingDoorHeight = loadingDoor.sprite.bounds.size.y * loadingDoor.transform.lossyScale.y;
         float officeDoorHeight = officeDoor.sprite.bounds.size.y * officeDoor.transform.lossyScale.y;
         Assert(Mathf.Abs(loadingDoorHeight - officeDoorHeight) < .001f &&
-            Mathf.Abs(loadingDoorHeight - (tuning.playerBodyHeight + .45f)) < .001f,
-            "D2 and the office entrance match at slightly taller than the player");
+            Mathf.Abs(230f * loadingDoor.transform.lossyScale.y / loadingDoor.sprite.pixelsPerUnit -
+                133f / SevenMapCatalog.StagePixelsPerUnit) < .001f &&
+            Mathf.Abs(sevenRooms[3].ramDoorBounds.height - loadingDoorHeight) < .001f,
+            "D2 matches the adjoining doorway clearance, blocking height and office frame");
         int originalStage = sevenStage;
         sevenStage = 4;
         SevenCameraCenterRange(SevenCameraZoom, out float loadingZoom);
@@ -55,36 +57,87 @@ public partial class KnightLevel
 
         var melee = SevenCurrent.enemies[0].foe;
         SevenWhiteboxFight(melee);
+        sevenParryImpactDirection = face;
+        StartSevenCrescent();
+        while (sevenCrescentContact < CrescentContactFrames.Length - 1)
+            TickSevenCrescent(SevenStep);
+        Assert(sevenCrescentShakeRemaining == 0, "crescent opening cuts have no finisher shake");
+        while (sevenCrescentContact < CrescentContactFrames.Length)
+            TickSevenCrescent(SevenStep);
+        Assert(sevenCrescentShakeRemaining == CrescentShakeDuration, "the final crescent contact triggers the heavy shake");
+        StopSevenCrescent();
+        PlaceSevenPlayer(SevenCurrent.startX + 12, SevenCurrent.startY);
+        SevenWait(20);
+        sevenDirectionCueTime = sevenIdleForCue = sevenWrongWayForCue = 0;
+        SevenWait(145);
+        Assert(sevenDirectionCueTime == 0, "idle reminder waits for three seconds");
+        SevenWait(8);
+        Assert(sevenDirectionCueTime > 2, "idle player receives the route reminder");
+        sevenDirectionCueTime = 0;
+        for (int i = 0; i < 45; i++) SevenInput(-1);
+        Assert(sevenDirectionCueTime == 0, "a brief detour does not prompt");
+        for (int i = 0; i < 10; i++) SevenInput(-1);
+        Assert(sevenDirectionCueTime > 1.9f, "walking away for one second after the clear prompts the route");
         SevenPortal(3, "Loading 1 connects to ranged encounter");
         Assert(SevenCurrent.enemies.Count == 1 && SevenCurrent.enemies[0].ranged && SevenCurrent.traps.Count == 2,
             "the ranged encounter has a ranged enemy and two timed traps");
+        SevenWalk(SevenCurrent.startX + 1);
+        long savedBeforeRestart = ReadSevenSlot(SevenAutomaticSlot, out _).savedAt;
+        SetSevenScreen(SevenScreen.Pause);
+        SelectSevenPause(6);
+        Assert(sevenScreen == SevenScreen.Confirm, "pause menu asks to restart this room");
+        sevenConfirm.Invoke();
+        sevenConfirm = null;
+        Assert(sevenStage == 3 && sevenScreen == SevenScreen.Play && Mathf.Abs(x - SevenCurrent.startX) < .01f &&
+            SevenCurrent.enemies[0].foe.hp == SevenCurrent.enemies[0].foe.maxHP &&
+            ReadSevenSlot(SevenAutomaticSlot, out _).savedAt == savedBeforeRestart,
+            "room restart restores the stage-three entry and preserves the disk checkpoint");
+        VerifySevenShotVisibility();
         float trapBriefingX = SevenCurrent.traps[0].module.transform.position.x - 3f;
         for (int i = 0; i < 120 && x < trapBriefingX; i++) SevenInput(1);
         before = SevenCurrent.traps[0].time;
         SevenInput(1);
         Assert(sevenBriefing == SevenBriefing.Spikes && SevenCurrent.traps[0].time == before, "spike briefing freezes trap timing");
+        Assert(previousX == x && previousY == y && SevenDodgeRenderX(0) == SevenDodgeRenderX(1),
+            "moving into the spike prompt holds the same position across render frames");
         SevenInput(interact: true);
         SevenWhiteboxCrossSpikes(1);
         SevenWhiteboxFight(SevenCurrent.enemies[0].foe);
         SevenPortal(4, "ranged encounter connects to Loading 2");
         SevenInput();
-        Assert(sevenBriefing == SevenBriefing.Ram, "Loading 2 explains D2 before combat");
+        var rammer = SevenCurrent.enemies[0].foe;
+        SevenWhiteboxWalk(SevenCurrent.ramDoorBounds.center.x - 2.2f);
+        VisualSeven();
+        Assert(sevenBriefing == SevenBriefing.None && !rammer.root.gameObject.activeSelf && !SevenClear(),
+            "D2 remains blocked and the rammer is absent during the approach");
+        for (int i = 0; i < 30 && sevenBriefing == SevenBriefing.None; i++) SevenInput(1);
+        Assert(sevenBriefing == SevenBriefing.Ram && rammer.root.gameObject.activeSelf && rammer.hp == rammer.maxHP,
+            "reaching D2 reveals its rammer and instructions");
         SevenInput(interact: true);
-        SevenWhiteboxFight(SevenCurrent.enemies[0].foe);
+        // Approach from the left to exercise killing the rammer without hitting the door.
+        PlaceSevenPlayer(rammer.home - 1.4f, rammer.y);
+        SevenWhiteboxFight(rammer);
         Assert(!SevenExitOpen(), "an ordinary attack cannot open D2");
         SevenWhiteboxWalk(27.7f);
         int beforeHP = hp, supplies = sevenGel;
         SevenInput(interact: true);
-        var rammer = SevenCurrent.enemies[0].foe;
         Assert(SevenCurrent.exitGate == null && SevenCurrent.portalX == SevenCurrent.ramDoorBounds.center.x,
             "the broken D2 opening is the sole forward exit");
         Assert(rammer.hp == rammer.maxHP && hp == beforeHP && sevenGel == supplies, "F resets only the D2 encounter");
+        bool sawChargeWalk = false;
         for (int i = 0; i < 300 && !SevenExitOpen(); i++)
         {
+            if (rammer.state == 2)
+            {
+                var actor = SevenCurrent.enemies[0];
+                PresentSevenMob(actor);
+                sawChargeWalk |= actor.art == rangedArt && System.Array.IndexOf(rangedArt.walk, actor.sprite.sprite) >= 0;
+            }
             bool dodge = rammer.state == 2 && rammer.x > x - 3.1f && rammer.x < x && sevenDodgeCooldown <= 0;
             SevenInput(dodge ? -1 : 0, jump: dodge && grounded, held: dodge, dodge: dodge,
                 interact: sevenBriefing != SevenBriefing.None);
         }
+        Assert(sawChargeWalk, "D2 charge plays the ranged monster walk cycle");
         Assert(SevenExitOpen() && !SevenCurrent.ramDoorPanel.gameObject.activeSelf && hp > 0, "a rightward charge destroys D2 and its collision");
         SevenPortal(5, "D2 connects to duty room");
         VisualSeven();
@@ -93,10 +146,28 @@ public partial class KnightLevel
         ScreenCapture.CaptureScreenshot(RootPath + "stage-five-scale.png");
         yield return null;
         SevenWhiteboxBack(4);
-        Assert(SevenExitOpen() && !sevenHasKey, "leaving the duty room early keeps the approach and D2 open");
+        Assert(SevenExitOpen() && !sevenHasKey && !rammer.root.gameObject.activeSelf && !sevenRamPending,
+            "returning to D2 keeps the door open and the rammer absent");
         SevenPortal(5, "the duty room can be revisited before taking the key");
 
+        sevenGel = 0;
+        Assert(SaveSevenManually(2) && sevenGel == SevenMaximumGel &&
+            ReadSevenSlot(2, out _).gel == SevenMaximumGel, "manual save refills and records three bottles");
+        sevenGel = supplies = 1;
+        var deskArt = SevenCurrent.stageArt.Find("desk").GetComponent<SpriteRenderer>();
+        var keyArt = SevenCurrent.keyGlint;
+        Vector3 deskImageSize = Vector3.Scale(deskArt.sprite.bounds.size, deskArt.transform.lossyScale);
+        float tabletop = deskArt.transform.position.y + deskImageSize.y * (.5f - 225f / 345f);
+        float keyBottom = keyArt.transform.position.y - keyArt.sprite.rect.height * .5f *
+            keyArt.transform.lossyScale.y / keyArt.sprite.pixelsPerUnit;
+        float tabletopCenterX = deskArt.transform.position.x + deskImageSize.x * (252f / 608f - .5f);
+        Assert(Mathf.Abs(keyArt.transform.position.x - tabletopCenterX) < .02f &&
+            keyBottom >= tabletop && keyBottom < tabletop + .1f &&
+            Mathf.Abs(keyArt.sprite.rect.width * keyArt.transform.lossyScale.x / keyArt.sprite.pixelsPerUnit - 2.25f) < .01f,
+            "the enlarged world key floats just above the office work surface");
         SevenWalk(SevenCurrent.key.position.x);
+        Assert(grounded && CanPickUpSevenKey() && sevenKeyPromptPower > 0,
+            "the office key prompt and pickup are reachable from the floor");
         SevenInput(interact: true);
         Assert(sevenHasKey && (sevenEvidence & SevenArchive) != 0 && sevenBriefing == SevenBriefing.Archive, "F awards the key and opens the archive");
         for (int i = 0; i < SevenEvidencePages[0].Length; i++) SevenInput(interact: true);
@@ -163,9 +234,8 @@ public partial class KnightLevel
         Assert(bossEngaged && sevenBossIntroRemaining == 0 && SevenCurrent.arenaGate.gameObject.activeSelf,
             "the intro then enables combat and closes the arena gate");
         RetrySeven();
-        Assert(sevenStage == 6 && sevenSaved && Mathf.Abs(x - sevenSaveX) < .01f && hp == tuning.playerHP,
-            "Boss retry returns to the actual upper terminal");
-        SevenPortal(7, "the retry path leads back to R-07");
+        Assert(sevenStage == 7 && sevenSaved && hp == tuning.playerHP && sevenGel == SevenMaximumGel,
+            "Boss retry stays in the arena with its entry supplies");
         Assert(sevenBossIntroRemaining > 0 && !bossEngaged, "a new entry from the checkpoint plays the boss introduction");
         SevenWait(310);
         Assert(bossEngaged && sevenBossIntroRemaining == 0, "combat becomes available after the retry introduction");
@@ -421,6 +491,38 @@ public partial class KnightLevel
             "death holds the final new sprite through retry");
     }
 
+    void VerifySevenShotVisibility()
+    {
+        var actor = SevenCurrent.enemies[0];
+        var foe = actor.foe;
+        Vector3 cameraPosition = cam.transform.position;
+        Vector2 playerPosition = new Vector2(x, y);
+        x = foe.x - 3f;
+        y = foe.y;
+        cam.transform.position = new Vector3(foe.x - 2 * cam.orthographicSize * cam.aspect, foe.y + 1, -10);
+        for (int i = 0; i < 55; i++) TickSevenEnemy(actor, SevenStep);
+        Assert(foe.state == 0 && sevenShots.Count == 0, "an offscreen shooter cannot charge or fire");
+        cam.transform.position = new Vector3(foe.x, foe.y + 1, -10);
+        for (int i = 0; i < 35; i++) TickSevenEnemy(actor, SevenStep);
+        Assert(foe.state == 1 && sevenShots.Count == 0, "a newly visible shooter telegraphs its shot");
+        var stairs = SevenCurrent.stairs[0];
+        x = stairs.bounds.center.x;
+        y = stairs.TopAt(x);
+        for (int i = 0; i < 55; i++) TickSevenEnemy(actor, SevenStep);
+        Assert(foe.state == 0 && sevenShots.Count == 0, "entering the stairs cancels the pending shot");
+        x = foe.x - 3f;
+        y = foe.y;
+        for (int i = 0; i < 35; i++) TickSevenEnemy(actor, SevenStep);
+        Assert(foe.state == 1 && sevenShots.Count == 0, "leaving the stairs starts a fresh windup");
+        for (int i = 0; i < 15; i++) TickSevenEnemy(actor, SevenStep);
+        Assert(sevenShots.Count == 1, "an uninterrupted visible windup releases one shot");
+        ClearSevenShots();
+        ResetSevenActor(actor, false);
+        cam.transform.position = cameraPosition;
+        x = playerPosition.x;
+        y = playerPosition.y;
+    }
+
     void SevenWhiteboxWalk(float target)
     {
         for (int i = 0; i < 700 && Mathf.Abs(x - target) > .12f && hp > 0 && sevenEndingRemaining == 0; i++)
@@ -470,6 +572,22 @@ public partial class KnightLevel
                 attack: close && Mathf.Abs(y - foe.y) < .85f && !threatening,
                 parry: close && threatening && sevenStage != 4, interact: sevenBriefing != SevenBriefing.None);
         }
+        var actor = SevenCurrent.enemies.Find(enemy => enemy.foe == foe);
+        float contactTime = clock;
+        PresentSevenMob(actor);
+        Assert(actor.sprite.sharedMaterial == sevenHeroHitFlashMaterial &&
+            System.Array.IndexOf(actor.art.hurt, actor.sprite.sprite) >= 0,
+            $"room {sevenStage} killing blow flashes the whole hurt sprite");
+        clock = actor.hitAt + .08f;
+        PresentSevenMob(actor);
+        Assert(actor.hitDirection * actor.sprite.transform.localPosition.x > .25f &&
+            actor.sprite.sharedMaterial == sevenHeroNormalMaterial, "the hurt sprite recoils away from the strike");
+        clock = actor.hitAt + MobRecoilTime + SevenStep;
+        PresentSevenMob(actor);
+        Assert(actor.sprite.transform.localPosition == Vector3.zero &&
+            System.Array.IndexOf(actor.art.death, actor.sprite.sprite) >= 0, "recoil settles before the death animation");
+        clock = contactTime;
+        PresentSevenMob(actor);
         Assert(foe.hp == 0 && hp > 0, $"beat enemy in room {sevenStage}, x={x:F2}, y={y:F2}, hp={hp}, foe={foe.hp}");
     }
 }

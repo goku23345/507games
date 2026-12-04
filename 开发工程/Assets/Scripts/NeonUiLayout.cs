@@ -5,6 +5,7 @@ using UnityEngine;
 public sealed class NeonUiLayout : ScriptableObject
 {
     public const int CanvasWidth = 1280, CanvasHeight = 720;
+    public const string MainPortraitId = "screen.Main.character";
     public const string ResourcePath = "NeonUI/Layout";
 
     [Serializable]

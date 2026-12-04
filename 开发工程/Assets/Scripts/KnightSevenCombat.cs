@@ -571,12 +571,24 @@ public partial class KnightLevel
 
     void QueueSevenSlash(double time)
     {
+        if (sevenCrescentAge >= 0 || sevenCrescentQueued) return;
+        if (SevenParryHoldsInput && !R07ControlLocked && hp > 0)
+        {
+            sevenSlashInputs.Clear();
+            sevenCrescentQueued = true;
+            return;
+        }
         // Allow both follow-up presses to arrive before the first slash has finished.
         if (!R07ControlLocked && sevenSlashInputs.Count < 2) sevenSlashInputs.Enqueue(time);
     }
 
     bool TryStartSevenSlash(int requestedFace)
     {
+        if (sevenCrescentQueued)
+        {
+            StartSevenCrescent();
+            return true;
+        }
         if (sevenSlashInputs.Count == 0) return false;
         double press = sevenSlashInputs.Peek();
         int next = combo > 0 && combo < sevenSlashTimings.Length && press - sevenLastSlashPress <= SevenComboPressWindow
@@ -599,6 +611,7 @@ public partial class KnightLevel
 
     void CancelSevenSlash(bool keepFreshInput = false, bool keepCombo = false)
     {
+        StopSevenCrescent();
         bool preserveCombo = keepCombo && (atk < 0 || atk >= SevenCurrentSlash.HitStart);
         if (!preserveCombo && (!keepFreshInput || atk >= 0)) sevenSlashInputs.Clear();
         if (sevenTrackingSlash != null && atk >= 0)
@@ -678,7 +691,6 @@ public partial class KnightLevel
         e.state = 3;
         e.t = 0;
         e.ramHit = true;
-        e.anim?.CrossFadeInFixedTime("Idle", .06f);
         if (sevenStage == 3) Debug.Log("SEVEN_RANGED_MELEE_PARRIED");
         return true;
     }
@@ -720,10 +732,17 @@ public partial class KnightLevel
             if (e.hp > 0 && !BossIsIntangible(e) && slashActive &&
                 SevenSlashOverlaps(e, hitBoxes, out Vector2 contact) && swingHits.Add(e))
                 ApplySevenSlashDamage(enemy, combo, contact, SevenSlashAt(x, y).direction, ref sevenSlashContact);
+            enemy.moving = false;
             if (e.hp == 0 || sevenStage == 6 && enemy != activeUnderground) continue;
             if (e.exitGuard) TickBoss(e, dt);
-            else if (enemy.rammer) TickSevenRammer(enemy, dt);
-            else TickSevenEnemy(enemy, dt);
+            else
+            {
+                float from = e.x;
+                if (enemy.rammer) TickSevenRammer(enemy, dt);
+                else TickSevenEnemy(enemy, dt);
+                enemy.moving = e.x != from;
+                if (enemy.moving) enemy.moveFacing = e.x > from ? 1 : -1;
+            }
             if (hp <= 0 || sevenParryFeedbackAge == 0 || SevenWhiteboxInputLocked) return;
         }
         TickSevenShots(dt);
@@ -744,16 +763,22 @@ public partial class KnightLevel
         }
     }
 
-    void ApplySevenSlashDamage(SevenEnemy enemy, int strike, Vector2 contact, int direction, ref SevenSlashContact soundContact)
+    void ApplySevenSlashDamage(SevenEnemy enemy, int strike, Vector2 contact, int direction, ref SevenSlashContact soundContact, float damageScale = 1f)
     {
         var e = enemy.foe;
-        int amount = strike == 3 ? tuning.thirdAttackDamage : tuning.attackDamage;
+        int amount = Mathf.RoundToInt((strike == 3 ? tuning.thirdAttackDamage : tuning.attackDamage) * damageScale);
         bool counter = e.state == 3;
         if (counter) amount = Mathf.RoundToInt(amount * tuning.counterMultiplier);
         int before = e.hp;
-        e.hp = Mathf.Max(0, e.hp - amount);
+        ApplyFoeHealthDamage(e, amount);
         if (e.hp < before)
         {
+            if (!e.exitGuard)
+            {
+                enemy.hitAt = clock;
+                enemy.hitDirection = direction;
+                enemy.hitFacing = e.face;
+            }
             enemy.health.Observe(e.hp);
             PlaySevenEnemyHit(contact, direction, strike == 3 || counter);
             if ((soundContact & SevenSlashContact.Enemy) == 0)
@@ -765,7 +790,11 @@ public partial class KnightLevel
         }
         if (e.hp != 0) return;
         if (e.exitGuard) BeginR07Defeat(e);
-        else { e.state = 4; e.anim?.CrossFadeInFixedTime("Fall", .1f); }
+        else
+        {
+            e.state = 4;
+            enemy.deathAt = clock + MobRecoilTime;
+        }
         if (e.exitGuard)
         {
             SevenMessage("Boss 已擊敗。向右進入傳送門。");
@@ -773,6 +802,35 @@ public partial class KnightLevel
         }
         else if (enemy.rammer) SevenMessage("門仍然堵住。到 D2 旁按 " + SevenGameKey("F") + " 重試引撞。");
         else if (SevenClear()) SevenMessage("已清場。向右前進。");
+    }
+
+    bool CanAimSevenShot(Foe foe)
+    {
+        Vector3 view = cam.WorldToViewportPoint(new Vector3(foe.x, foe.y + SevenShotHeight, -1.6f));
+        if (view.z <= 0 || view.x < .04f || view.x > .96f || view.y < .04f || view.y > .96f) return false;
+
+        float margin = tuning.playerHalfWidth;
+        foreach (var stair in SevenCurrent.stairs)
+        {
+            Rect bounds = stair.bounds;
+            if (x >= bounds.xMin - margin && x <= bounds.xMax + margin &&
+                y <= bounds.yMax + tuning.playerBodyHeight && y >= bounds.yMin - .1f) return false;
+        }
+        foreach (var trap in SevenCurrent.traps)
+        {
+            Rect ledge = SpikeBounds(trap.module);
+            if (x >= ledge.xMin - margin && x <= ledge.xMax + margin &&
+                y <= ledge.yMax + tuning.playerBodyHeight && y + tuning.playerBodyHeight >= ledge.yMin)
+                return false;
+        }
+        return true;
+    }
+
+    static void CancelSevenShotWindup(SevenEnemy enemy)
+    {
+        enemy.shooting = false;
+        enemy.foe.state = 0;
+        enemy.foe.t = 0;
     }
 
     void TickSevenEnemy(SevenEnemy enemy, float dt)
@@ -787,26 +845,32 @@ public partial class KnightLevel
                 if (distance > (enemy.ranged ? 14 : 10) || distance < .02f && !sameLevel) return;
                 e.face = x >= e.x ? 1 : -1;
                 enemy.shooting = enemy.ranged && (distance > SevenRangedSwitch || !sameLevel);
+                if (enemy.shooting && !CanAimSevenShot(e))
+                {
+                    enemy.shooting = false;
+                    return;
+                }
                 if (enemy.shooting || (distance <= 1.65f && sameLevel))
                 {
                     e.state = 1;
                     e.t = 0;
-                    e.anim?.CrossFadeInFixedTime("Idle", .07f);
                     if (sevenStage == 3 && enemy.shooting) SevenMessage("紫光是遠程射擊。找掩體或按 " + SevenGameKey("Shift") + " 閃避。", SevenNotice.Warning);
                 }
                 else if (distance > 1.65f)
                 {
                     e.x = Mathf.Clamp(e.x + e.face * tuning.enemyChase * dt, e.left, e.right);
-                    if (e.anim != null && !e.anim.GetCurrentAnimatorStateInfo(0).IsName("Walk"))
-                        e.anim?.CrossFadeInFixedTime("Walk", .08f);
                 }
                 break;
             case 1:
+                if (enemy.shooting && !CanAimSevenShot(e))
+                {
+                    CancelSevenShotWindup(enemy);
+                    return;
+                }
                 if (e.t < (enemy.shooting ? .88f : tuning.enemyWindup)) return;
                 e.state = 2;
                 e.t = 0;
                 e.ramHit = false;
-                e.anim?.CrossFadeInFixedTime("Attack", .06f);
                 if (enemy.shooting) FireSevenShot(e);
                 break;
             case 2:

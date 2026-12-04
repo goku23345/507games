@@ -26,6 +26,8 @@ public partial class KnightLevel
     public static string SevenMapStageName(int stage) => SevenTitles[stage - 1];
 
     SevenMapLayout sevenMapLayout;
+    Sprite[] sevenKeyGlintFrames;
+    Sprite SevenKeyGlintFrame => sevenKeyGlintFrames[Mathf.FloorToInt(clock * 24) % sevenKeyGlintFrames.Length];
 
     sealed class SevenRoom
     {
@@ -42,6 +44,7 @@ public partial class KnightLevel
         public readonly List<SevenMapGel> gels = new List<SevenMapGel>();
         public GameObject root;
         public Transform key;
+        public SpriteRenderer keyGlint;
         public Transform doorVisual, doorLamp, exitGate, ramDoorPanel, arenaGate, entranceChain;
         public SpriteRenderer doorOpenArt;
         public Transform stageArt;
@@ -61,7 +64,11 @@ public partial class KnightLevel
         public Foe foe;
         public float homeY;
         public bool ranged, shooting, rammer;
-        public Transform body;
+        public MobArt art;
+        public SpriteRenderer sprite;
+        public bool moving;
+        public int moveFacing, hitFacing, hitDirection;
+        public float hitAt = float.NegativeInfinity, deathAt;
         public SevenHealthDisplay health;
     }
 
@@ -133,27 +140,20 @@ public partial class KnightLevel
     void AddSevenEnemy(SevenRoom room, float px, float py, float patrol, bool ranged, WhiteboxEncounter source = null,
         bool rammer = false)
     {
-        Transform root, body = null;
         R07View r07 = source == null ? null : new R07View(room.root.transform);
-        if (r07 != null) root = r07.Root;
-        else if (room == sevenRooms[0])
-            root = Instantiate(Resources.Load<GameObject>("Enemy"), room.root.transform).transform;
-        else
+        Transform root = r07 != null ? r07.Root : new GameObject().transform;
+        var enemy = new SevenEnemy { homeY = py, ranged = ranged, rammer = rammer };
+        if (r07 == null)
         {
-            root = new GameObject().transform;
             root.SetParent(room.root.transform, false);
-            var capsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            Destroy(capsule.GetComponent<Collider>());
-            body = capsule.transform;
-            body.SetParent(root, false);
-            body.localPosition = Vector3.up;
-            body.localScale = new Vector3(.83f, 1, .83f);
-            capsule.GetComponent<Renderer>().sharedMaterial = Mat(ranged ? SevenPurple : new Color(.81f, .39f, .24f));
-            var marker = SevenBox(room, "朝向", 0, 0, 0, .34f, .19f, .23f, Color.white);
-            marker.SetParent(body, false);
-            marker.localPosition = new Vector3(0, .33f, .44f);
+            enemy.art = ranged || rammer ? (rangedArt ??= new MobArt(true)) : (meleeArt ??= new MobArt(false));
+            enemy.sprite = new GameObject("動作").AddComponent<SpriteRenderer>();
+            enemy.sprite.transform.SetParent(root, false);
+            enemy.sprite.sortingLayerID = hero.sortingLayerID;
+            enemy.sprite.sortingOrder = hero.sortingOrder - 1;
+            enemy.sprite.sprite = enemy.art.idle[0];
         }
-        root.name = source != null ? "R-07" : ranged ? "遠程怪" : "近戰怪";
+        root.name = source != null ? "R-07" : rammer ? "衝撞怪" : ranged ? "遠程怪" : "近戰怪";
         var foe = new Foe
         {
             x = px, home = px, y = py, left = px - patrol, right = px + patrol, exitGuard = source != null,
@@ -161,7 +161,8 @@ public partial class KnightLevel
             warning = SevenBox(room, "攻擊預兆", px, py, -2.1f, 1, .1f, .08f, SevenGold)
         };
         foe.hp = foe.maxHP = SevenEnemyMaxHealth(foe);
-        room.enemies.Add(new SevenEnemy { foe = foe, homeY = py, ranged = ranged, rammer = rammer, body = body });
+        enemy.foe = foe;
+        room.enemies.Add(enemy);
     }
 
     void AddSevenCoins(int stage, SevenRoom room, params CoinSpot[] spots)
@@ -297,15 +298,18 @@ public partial class KnightLevel
                 BuildSevenMapSavePoint(room, item, position);
                 break;
             case SevenMapKind.Key:
-                SpriteRenderer keyArt = null;
-                if (room.stageSprites != null && room.stageSprites.TryGetValue("key", out var keySprite))
+                if (sevenKeyGlintFrames == null)
+                    sevenKeyGlintFrames = Resources.LoadAll<Sprite>("StageArt/Stage5/key")
+                        .OrderBy(frame => frame.name, System.StringComparer.Ordinal).ToArray();
+                if (sevenKeyGlintFrames.Length > 0)
                 {
-                    float scale = stage == 5 ? SevenMapCatalog.OfficePropPixelsPerUnit : SevenMapCatalog.StageArtPixelsPerUnit(stage);
-                    Vector2 size = keySprite.rect.size / scale;
-                    keyArt = DrawSevenNaturalSprite(room, keySprite, position.x - size.x * .5f,
-                        position.y + size.y * .5f, 4, scale);
+                    const float pixelsPerUnit = SevenMapCatalog.KeyWorldPixelsPerUnit;
+                    var frame = sevenKeyGlintFrames[0];
+                    Vector2 size = frame.rect.size / pixelsPerUnit;
+                    room.keyGlint = DrawSevenNaturalSprite(room, frame, position.x - size.x * .5f,
+                        position.y + size.y * .5f, 4, pixelsPerUnit);
                 }
-                room.key = keyArt != null ? keyArt.transform :
+                room.key = room.keyGlint != null ? room.keyGlint.transform :
                     SevenBox(room, item.Label, position.x, position.y, -1.7f, item.Size.x, item.Size.y, .24f, SevenGold);
                 room.lastX = Mathf.Max(room.lastX, position.x);
                 break;

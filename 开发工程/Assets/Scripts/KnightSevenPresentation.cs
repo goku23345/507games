@@ -138,7 +138,7 @@ public partial class KnightLevel
     void VisualSeven()
     {
         var room = SevenCurrent;
-        float motionRate = sevenHitStop > 0 ? 0 : SevenParryWorldRate;
+        float motionRate = sevenHitStop > 0 || SevenPromptOpen ? 0 : SevenParryWorldRate;
         PresentSevenHero(motionRate);
         if (room.exitGate != null) SevenColor(room.exitGate, SevenExitOpen() ? SevenReady : SevenFrameColor);
         foreach (var trap in room.traps)
@@ -147,23 +147,14 @@ public partial class KnightLevel
         if (room.key != null)
         {
             room.key.gameObject.SetActive(!sevenHasKey);
-            room.key.rotation = Quaternion.Euler(0, clock * 110, 45);
+            if (!sevenHasKey && room.keyGlint != null) room.keyGlint.sprite = SevenKeyGlintFrame;
         }
         var tutorialParry = SevenTutorialParryTarget();
         foreach (var enemy in room.enemies)
         {
             var e = enemy.foe;
             if (e.exitGuard) { PresentR07(e); continue; }
-            if (e.anim != null) e.anim.speed = paused || SevenWhiteboxInputLocked ? 0 : motionRate;
-            e.root.position = new Vector3(e.x, e.y, -1.6f);
-            e.root.rotation = Quaternion.Euler(0, e.face > 0 ? 90 : -90, 0);
-            e.root.gameObject.SetActive(e.hp > 0 || e.state == 4);
-            if (enemy.body != null)
-            {
-                enemy.body.localPosition = Vector3.up * (e.state == 4 ? .22f : e.state == 1 ? .91f : 1f);
-                enemy.body.localScale = e.state == 4 ? new Vector3(.9f, .22f, .95f) :
-                    new Vector3(.83f, e.state == 1 ? .91f : 1f, .83f);
-            }
+            PresentSevenMob(enemy);
             e.warning.gameObject.SetActive(e.hp > 0 && (e.state == 1 || e.state == 2));
             if (e.hp <= 0 || e.state != 1 && e.state != 2) continue;
             Rect area = EnemyAttack(e);
@@ -200,7 +191,7 @@ public partial class KnightLevel
         }
     }
 
-    float SevenRenderInterpolation => sevenTesting ? 1 : Mathf.Clamp01(accumulator / SevenStep);
+    float SevenRenderInterpolation => sevenTesting || SevenPromptOpen ? 1 : Mathf.Clamp01(accumulator / SevenStep);
 
     void PresentSeven()
     {
@@ -257,6 +248,10 @@ public partial class KnightLevel
         float cleaveAge = SevenCleaveShakeDuration - sevenCleaveShakeRemaining;
         float cleaveStrength = sevenCleaveShakeRemaining / SevenCleaveShakeDuration;
         cameraY -= Mathf.Cos(cleaveAge * 100f) * .06f * cleaveStrength * cleaveStrength;
+        float crescentAge = CrescentShakeDuration - sevenCrescentShakeRemaining;
+        float crescentStrength = sevenCrescentShakeRemaining / CrescentShakeDuration;
+        cameraX += Mathf.Cos(crescentAge * 78) * .38f * crescentStrength * crescentStrength;
+        cameraY += Mathf.Sin(crescentAge * 97 + .8f) * .24f * crescentStrength * crescentStrength;
         float parryKick = SevenParryCameraKick;
         cameraX += sevenParryImpactDirection * Mathf.Cos(sevenParryFeedbackAge * 68) * .15f * parryKick;
         cameraY += Mathf.Cos(sevenParryFeedbackAge * 79) * .09f * parryKick;
@@ -283,7 +278,9 @@ public partial class KnightLevel
         else if (sevenCutTime == 0 && hp > 0) FrameSevenEncounter(px, py, ref cameraX, ref cameraY, ref zoom);
         if (sevenStage == 7 && bossEngaged)
         {
-            Vector2 offset = R07CameraOffset(SevenCurrent.enemies[0].foe);
+            var boss = SevenCurrent.enemies[0].foe;
+            FrameR07Phase(boss, ref cameraX, ref cameraY, ref zoom);
+            Vector2 offset = R07CameraOffset(boss);
             cameraX += offset.x;
             cameraY += offset.y;
         }
@@ -316,6 +313,7 @@ public partial class KnightLevel
             case 3: return SevenClear() ? "右往搬運區 2，或從左側折返。" :
                 $"跨過兩段地刺。用掩體或 {dodge} 避開彈體，跳上低台接近射手。";
             case 4:
+                if (sevenRamPending) return "向右查看 D2 破損門。";
                 if (AtSevenRammerReset()) return $"按 {SevenGameKey("F")} 重試引撞";
                 return SevenExitOpen() ? "D2 已破。向右進入值班室。" : "站在怪物與 D2 中間的橙線，引牠朝門衝撞。";
             case 5: return $"走到桌旁按 {SevenGameKey("F")} 查看文件。左門可折返。";
@@ -527,8 +525,7 @@ public partial class KnightLevel
         }
         if (sevenKeyPromptPower > 0 && room.key != null)
         {
-            // Keep the anchor above the rotating key even while it disappears on pickup.
-            Vector3 top = room.key.position + Vector3.up * (.71f * room.key.lossyScale.y);
+            Vector3 top = room.key.position + Vector3.up * (SevenMapCatalog.KeyFrameSize.y * .5f + .2f);
             DrawSevenWorldPrompt(top, sevenKeyPromptPower, sevenHasKey ? "重讀文件" : "查看桌面", SevenGameKey("F"));
         }
         if (sevenDoorPromptPower > 0)

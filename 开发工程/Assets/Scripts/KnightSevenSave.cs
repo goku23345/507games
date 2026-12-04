@@ -116,17 +116,19 @@ public partial class KnightLevel
             checkpoint = sevenSaved || sevenBossSave == null && atUpperExit && SevenClear()
                 ? SevenCheckpoint.BossDoor : SevenCheckpoint.Underground;
         }
-        var next = MakeSevenSnapshot(checkpoint, sevenGel);
+        var next = MakeSevenSnapshot(checkpoint, SevenMaximumGel);
         next.mapStage = sevenStage;
         next.mapPoint = point.id;
         if (!WriteSevenAutomaticCheckpoint(next)) return false;
         sevenSaved = checkpoint >= SevenCheckpoint.BossDoor;
+        sevenRoomRespawn = CaptureRoomRetry(point.position, sevenRoomEntry.travel);
         return true;
     }
 
     bool WriteSevenAutomaticCheckpoint(SevenSnapshot next)
     {
         if (!WriteSevenSlot(SevenAutomaticSlot, next)) return false;
+        sevenGel = next.gel;
         sevenCheckpoint = next;
         sevenDirty = false;
         return true;
@@ -162,11 +164,13 @@ public partial class KnightLevel
     bool SaveSevenManually(int slot)
     {
         if (slot <= SevenAutomaticSlot || slot >= SevenSlotCount || !CanSaveSevenManually()) return false;
-        var snapshot = MakeSevenSnapshot(sevenCheckpoint.checkpoint, sevenCheckpoint.gel);
+        var snapshot = MakeSevenSnapshot(sevenCheckpoint.checkpoint, SevenMaximumGel);
         snapshot.health = sevenCheckpoint.health;
         snapshot.mapStage = sevenCheckpoint.mapStage;
         snapshot.mapPoint = sevenCheckpoint.mapPoint;
         if (!WriteSevenSlot(slot, snapshot)) return false;
+        sevenGel = SevenMaximumGel;
+        sevenRoomRespawn.inventory.gel = SevenMaximumGel;
         sevenCheckpoint = snapshot;
         sevenDirty = false;
         return true;
@@ -225,24 +229,25 @@ public partial class KnightLevel
             resumeKeyReturn ? SevenPortalTravel.ReturnRight : SevenPortalTravel.Forward);
         if (point != null) PlaceSevenPlayer(point.position.x, point.position.y);
         else if (resumeKeyReturn) PlaceSevenKeyReturn();
+        sevenRoomRespawn = CaptureRoomRetry(new Vector2(x, y), sevenRoomEntry.travel);
+        if (sevenStage == 6 && sevenSaved)
+        {
+            sevenRoomEntry.spawn = new Vector2(SevenCurrent.startX, SevenCurrent.startY);
+            sevenRoomEntry.saved = false;
+            sevenRoomEntry.inventory.clearedRooms &= ~(1 << sevenStage);
+        }
         SetSevenScreen(sevenComplete && showResult ? SevenScreen.Results : SevenScreen.Play);
         if (!sevenComplete) sevenDirectionCueTime = SevenDirectionCueDuration;
     }
 
     void PlaceSevenKeyReturn()
     {
-        var room = SevenCurrent;
-        Vector3 key = room.key.position;
-        float ground = float.NegativeInfinity;
-        foreach (var floor in room.floors)
-            if (key.x >= floor.left && key.x <= floor.right && floor.top <= key.y)
-                ground = Mathf.Max(ground, floor.top);
-        PlaceSevenPlayer(key.x, float.IsFinite(ground) ? ground : key.y - SevenMapCatalog.KeyPickupOffset);
+        PlaceSevenPlayer(SevenCurrent.key.position.x, SevenArchiveGroundY());
     }
 
     void UseSevenGel()
     {
-        if (R07ControlLocked) return;
+        if (R07ControlLocked || R07PhaseLocked) return;
         if (sevenGel <= 0) { SevenMessage("凝膠已用盡。"); return; }
         if (hp >= tuning.playerHP) { SevenMessage("生命已滿。"); return; }
         sevenGel--;

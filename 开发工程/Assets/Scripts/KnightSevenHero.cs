@@ -163,6 +163,14 @@ public partial class KnightLevel
         }
         else if (sevenParry >= 0)
             SampleHeroPose("Block", SevenParryHoldsInput ? .58f : sevenParry / SevenParryDuration);
+        else if (sevenCrescentAge >= 0)
+        {
+            int swing = sevenCrescentAge < .34f ? 1 : sevenCrescentAge < .60f ? 2 :
+                sevenCrescentAge < .88f ? 1 : 3;
+            float start = sevenCrescentAge < .34f ? 0 : sevenCrescentAge < .60f ? .34f :
+                sevenCrescentAge < .88f ? .60f : .88f;
+            SampleHeroPose("Attack" + swing, Mathf.Clamp01((sevenCrescentAge - start) / (swing == 3 ? .70f : .30f)));
+        }
         else if (atk >= 0)
         {
             // Keep the new drawings synced to the original contact and airborne charge poses.

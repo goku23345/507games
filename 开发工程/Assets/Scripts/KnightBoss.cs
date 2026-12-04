@@ -15,7 +15,8 @@ public partial class KnightLevel
     const float R07WindCrystalHitStart = .71f, R07WindCrystalEnd = .88f;
 
     const float R07RamStart = .310f, R07RamEnd = .425f;
-    const float R07WarningSeconds = .24f;
+    const float R07WarningSeconds = .36f;
+    const int R07Transforming = 6;
     const float R07BeamCharge = .36f, R07BeamLock = R07BeamCharge + 1f;
     const float R07BeamStart = R07BeamLock + .4f, R07BeamEnd = R07BeamStart + .32f;
     const float R07AuthoredBeamStart = 1.36f;
@@ -31,7 +32,7 @@ public partial class KnightLevel
     static float R07AxeGroundX => R07View.Get("ram-axe").Blade(R07AxeImpact).x / R07View.PixelsPerUnit;
     const float R07AxeRadius = 5.65f, R07AxePivotHeight = .60f;
     const float R07RamTravel = 130f / R07View.PixelsPerUnit, R07MaxRamTravel = 8.125f;
-    const float R07RiftMinDistance = 6f, R07RiftCooldown = 6f, R07RiftApproach = 1.75f;
+    const float R07RiftMinDistance = 6f, R07RiftCooldown = 4.5f, R07RiftApproach = 1.75f;
     internal const float R07RiftVanish = .56f, R07RiftAppear = .84f, R07RiftLand = 1.10f, R07RiftPoseEnd = 1.50f;
 
     R07Move BossMove(Foe b) => (R07Move)b.bossMove;
@@ -41,17 +42,70 @@ public partial class KnightLevel
     bool BossCanBeParried(Foe b) => BossIsRam(b) || BossMove(b) == R07Move.Sweep || BossMove(b) == R07Move.Palm;
     static bool BossBelowHalf(Foe b) => b.hp <= b.maxHP / 2;
     static R07Move NextR07Melee(Foe b) => b.bossMeleeCycle++ % 2 == 0 ? R07Move.Palm : R07Move.Sweep;
-    bool BossIsIntangible(Foe b) => b.exitGuard && BossMove(b) == R07Move.Rift &&
-        b.state == 2 && b.t < R07RiftAppear + .08f;
+    bool BossIsIntangible(Foe b) => b.exitGuard && (b.state == R07Transforming ||
+        BossMove(b) == R07Move.Rift && b.state == 2 && b.t < R07RiftAppear + .08f);
+
+    int ApplyFoeHealthDamage(Foe foe, int amount)
+    {
+        if (BossIsIntangible(foe)) return 0;
+        if (foe.exitGuard && BossMove(foe) == R07Move.Ultimate && (foe.state == 1 || foe.state == 2))
+            amount = Mathf.CeilToInt(amount * .5f);
+        int previous = foe.hp;
+        int remaining = Mathf.Max(0, previous - amount);
+        if (foe.exitGuard && !foe.bossHalfHealthUltimateUsed && previous > foe.maxHP / 2 && remaining <= foe.maxHP / 2)
+        {
+            remaining = foe.maxHP / 2;
+            BeginR07Transformation(foe);
+        }
+        foe.hp = remaining;
+        return previous - remaining;
+    }
+
+    const float R07PhaseReturnTime = .42f;
+    float r07PhaseReturn;
+    Foe r07PhaseActor;
+    bool R07PhaseLocked => bossEngaged && r07PhaseActor != null &&
+        r07PhaseActor.hp > 0 && r07PhaseActor.state == R07Transforming;
+
+    void FrameR07Phase(Foe boss, ref float cameraX, ref float cameraY, ref float zoom)
+    {
+        if (boss == null || boss != r07PhaseActor || boss.hp <= 0) return;
+        bool transforming = boss.state == R07Transforming;
+        float focus = Mathf.SmoothStep(0, 1, transforming ? boss.t / .38f : r07PhaseReturn / R07PhaseReturnTime);
+        if (focus <= 0) return;
+        cameraX = Mathf.Lerp(cameraX, boss.x, focus);
+        cameraY = Mathf.Lerp(cameraY, boss.y + 1.65f, focus);
+        zoom = Mathf.Lerp(zoom, 3.35f, focus);
+        if (!transforming) return;
+        float intensity = focus * Mathf.Lerp(.065f, .20f, Mathf.Clamp01(boss.t / R07View.Get("phase-absorption").Seconds));
+        cameraX += intensity * Mathf.Sin(boss.t * 46f);
+        cameraY += intensity * .8f * Mathf.Sin(boss.t * 59f);
+    }
+
+    void BeginR07Transformation(Foe b)
+    {
+        r07PhaseActor = b;
+        r07PhaseReturn = 0;
+        previousX = x;
+        previousY = y;
+        buffer = 0;
+        b.state = R07Transforming;
+        b.t = 0;
+        b.bossHalfHealthUltimateUsed = true;
+        b.bossShotActive = b.bossWalking = false;
+        b.r07?.TickImpacts(0, clear: true);
+    }
 
     string BossLabel(Foe b)
     {
         if (b.hp <= 0) return "已擊敗";
+        if (b.state == R07Transforming) return "能量匯聚 · 無敵";
         string move = R07Names[b.bossMove];
         if (b.state == 3) return "收招 · 可以反擊";
         if (b.state == 0) return b.bossWalking ? "接近" : "觀察";
         if (BossMove(b) == R07Move.Rift) return b.t < R07RiftVanish ? "裂隙位移 · 聚能" : "裂隙位移";
-        if (BossMove(b) == R07Move.Ultimate && b.state == 1) return "變形雷射炮 · 蓄力";
+        if (BossMove(b) == R07Move.Ultimate && b.state == 1) return "變形雷射炮 · 蓄力 · 減傷 50%";
+        if (BossMove(b) == R07Move.Ultimate && b.state == 2) return "變形雷射炮 · 減傷 50%";
         if (BossIsBeam(b) && b.state == 1 && b.t >= R07BeamCharge)
             return b.t < R07BeamLock ? "三頭神 · 追蹤中" : "三頭神 · 已鎖定";
         return (b.state == 1 ? "預警 · " : "攻擊 · ") + move;
@@ -296,7 +350,9 @@ public partial class KnightLevel
     {
         // The second part of the same Wind cast can carry a player who already took the slash damage.
         bool windFollowup = BossMove(b) == R07Move.Sweep && hit == 2 && (b.bossHits & 1) != 0;
-        if (!overlap || (b.bossHits & hit) != 0 || hp <= 0 || (inv > 0 && !windFollowup) || EvadeContact()) return;
+        bool chainedAxe = BossMove(b) == R07Move.RamAxe && hit == 2 && !b.bossCancelled && (b.bossHits & 1) != 0;
+        if ((b.bossHits & hit) != 0 || hp <= 0) return;
+        if (!chainedAxe && (!overlap || (inv > 0 && !windFollowup) || EvadeContact())) return;
         b.bossHits |= hit;
         if (parry && sevenActive && TrySevenParry(b))
         {
@@ -307,7 +363,7 @@ public partial class KnightLevel
         }
         amount = ApplyPlayerDamage(amount, fromEnemy: true);
         BeginR07SkillHitStop(SevenPlayerHitStopDuration);
-        if (hp > 0) BeginR07Knockback(b, hit, launch);
+        if (hp > 0) BeginR07Knockback(b, hit, launch || chainedAxe);
         if (BossMove(b) == R07Move.Sweep && hit == 1 && b.bossSweepCrystals)
         {
             // Keep the burst aligned with the end of the slash's push, even near an arena edge.
@@ -377,7 +433,8 @@ public partial class KnightLevel
                 if (BossInWindow(before, b.t, R07RamStart, R07RamEnd))
                 {
                     Rect charge = BossUnion(previousRamBox, BossRamBox(b));
-                    BossDamage(b, 1, tuning.r07RamDamage, charge.Overlaps(player), parry: true);
+                    int shoulderDamage = BossMove(b) == R07Move.RamAxe ? tuning.r07ComboShoulderDamage : tuning.r07RamDamage;
+                    BossDamage(b, 1, shoulderDamage, charge.Overlaps(player), parry: true);
                     if (!b.bossCancelled) BossWallImpact(b, charge, 0);
                 }
                 if (!b.bossCancelled && BossMove(b) == R07Move.RamAxe && BossInWindow(before, b.t, R07AxeStart, R07AxeEnd))
@@ -432,6 +489,8 @@ public partial class KnightLevel
 
     void ResetR07(Foe b)
     {
+        r07PhaseActor = null;
+        r07PhaseReturn = 0;
         b.bossMeleeCycle = b.bossRangedCycle = b.bossGroundCycle = b.bossMove = b.bossHits = b.bossSurfaceHits = 0;
         b.bossPoseTime = 0;
         b.bossRiftCooldown = 0;
@@ -443,6 +502,7 @@ public partial class KnightLevel
 
     void TickBoss(Foe b, float dt)
     {
+        r07PhaseReturn = Mathf.Max(0, r07PhaseReturn - dt);
         b.r07?.TickImpacts(dt);
         if (b.hp <= 0) { b.t += dt; return; }
         BossBounds(out float left, out float right);
@@ -456,6 +516,17 @@ public partial class KnightLevel
         }
 
         b.bossRiftCooldown = Mathf.Max(0, b.bossRiftCooldown - dt);
+        if (b.state == R07Transforming)
+        {
+            b.t += dt;
+            b.y = Mathf.Max(BossSupport(b.x, b.y), b.y - 12f * dt);
+            if (b.t >= R07View.Get("phase-absorption").Seconds)
+            {
+                r07PhaseReturn = R07PhaseReturnTime;
+                BeginR07Move(b, R07Move.Ultimate, x >= b.x ? 1 : -1);
+            }
+            return;
+        }
         if (BossMove(b) != R07Move.Rift || b.state == 0 || b.state == 3)
             b.y = Mathf.Max(BossSupport(b.x, b.y), b.y - 12f * dt);
         if (b.state == 0)
@@ -469,16 +540,15 @@ public partial class KnightLevel
             bool phaseTwo = BossBelowHalf(b);
             if (phaseTwo && !b.bossHalfHealthUltimateUsed)
             {
-                b.bossHalfHealthUltimateUsed = true;
-                BeginR07Move(b, R07Move.Ultimate, aim);
+                BeginR07Transformation(b);
                 return;
             }
             b.bossWalking = false;
-            if (b.t < .40f)
+            if (b.t < .20f)
             {
-                if (sameLevel && distance > 2f && distance <= R07MeleeDistance && b.bossMeleeCycle % 2 == 0)
+                if (sameLevel && distance > 2f)
                 {
-                    b.x = Mathf.Clamp(b.x + aim * 1.35f * dt, left, right);
+                    b.x = Mathf.Clamp(b.x + aim * 3.8f * dt, left, right);
                     b.bossWalking = true;
                 }
                 return;
@@ -566,6 +636,14 @@ public partial class KnightLevel
             b.warning.gameObject.SetActive(false);
             return;
         }
+        if (b.state == R07Transforming && b.hp > 0)
+        {
+            b.root.gameObject.SetActive(true);
+            b.r07.Show("phase-absorption", b.t, b.face);
+            b.r07.ShowWarning(-1);
+            b.warning.gameObject.SetActive(false);
+            return;
+        }
         if (b.hp <= 0)
         {
             float fall = R07View.Get("fall").Seconds;
@@ -605,17 +683,18 @@ public partial class KnightLevel
                     b.r07.ShowShockwave(time - R07ShockRelease, b.bossShotPosition, b.bossShotVelocity, b.face);
                 if (id == "ultimate") PresentR07Cannon(b, time);
             }
+            if (b.bossHalfHealthUltimateUsed) b.r07.ShowPhaseTwoGlow();
         }
 
         bool cannon = BossMove(b) == R07Move.Ultimate;
-        b.r07.ShowWarning(b.hp > 0 && !cannon && b.state == 1 && b.t < 0 ? 1 + b.t / R07WarningSeconds : -1);
+        b.r07.ShowWarning(b.hp > 0 && b.state == 1 ? Mathf.InverseLerp(-R07WarningSeconds, BossWindup(b), b.t) : -1);
         Rect area = BossDanger(b);
         b.warning.gameObject.SetActive(b.hp > 0 && !cannon && !BossIsBeam(b) && area.width > 0);
         if (!b.warning.gameObject.activeSelf) return;
         // Keep the attack readable while leaving the sprite and its effects unobstructed.
         bool beam = BossIsBeam(b);
         b.warning.position = new Vector3(area.center.x, (beam ? BossBeamGround : b.y) + .07f, -.32f);
-        b.warning.localScale = new Vector3(area.width, beam ? .16f : .09f, .1f);
+        b.warning.localScale = new Vector3(area.width, beam ? .20f : .16f, .1f);
         bool parry = BossCanBeParried(b) && b.state == 1 && b.t >= BossWindup(b) - .13f;
         bool locked = beam && b.t >= R07BeamLock;
         b.warning.GetComponent<Renderer>().sharedMaterial.color = b.state == 2 || locked

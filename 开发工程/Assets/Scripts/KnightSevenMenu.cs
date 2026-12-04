@@ -4,7 +4,7 @@ using UnityEngine;
 public partial class KnightLevel
 {
     enum SevenScreen { Play, Main, Pause, Controls, Inventory, Item, Evidence, Read, Settings, Save, Load, Confirm, Results, Title }
-    enum SevenTone { Select, Accept, Hit, Heal, WorldCue, SlashSwing, SlashEnemy, SlashWall, Parry, BossLatch, BossLand, BossArmorLock, Count }
+    enum SevenTone { Select, Accept, Hit, Heal, WorldCue, SlashSwing, SlashEnemy, SlashWall, Parry, BossLatch, BossLand, BossArmorLock, Dash, Pickup, Count }
     enum SevenNotice { Info, Warning, Saved, Recovery, Evade }
     enum SevenBossMusicState { Stopped, Playing, Fading }
     const float SevenBossMusicFadeDuration = 3f;
@@ -56,9 +56,9 @@ public partial class KnightLevel
         sevenMenuMusic.loop = true;
         sevenMenuMusic.playOnAwake = false;
         sevenStageMusicIntro = gameObject.AddComponent<AudioSource>();
-        sevenStageMusicIntro.clip = Resources.Load<AudioClip>("CombatAudio/stage-lfo-intro");
+        sevenStageMusicIntro.clip = Resources.Load<AudioClip>("CombatAudio/stage-run-intro");
         sevenStageMusic = gameObject.AddComponent<AudioSource>();
-        sevenStageMusic.clip = Resources.Load<AudioClip>("CombatAudio/stage-lfo-loop");
+        sevenStageMusic.clip = Resources.Load<AudioClip>("CombatAudio/stage-run-loop");
         sevenStageMusic.loop = true;
         sevenStageMusicIntro.playOnAwake = sevenStageMusic.playOnAwake = false;
         sevenBossMusicIntro = gameObject.AddComponent<AudioSource>();
@@ -75,6 +75,8 @@ public partial class KnightLevel
         sevenTones[(int)SevenTone.SlashSwing] = Resources.Load<AudioClip>("CombatAudio/slash-swing");
         sevenTones[(int)SevenTone.SlashEnemy] = Resources.Load<AudioClip>("CombatAudio/slash-enemy");
         sevenTones[(int)SevenTone.SlashWall] = Resources.Load<AudioClip>("CombatAudio/slash-wall");
+        sevenTones[(int)SevenTone.Dash] = Resources.Load<AudioClip>("CombatAudio/dash");
+        sevenTones[(int)SevenTone.Pickup] = Resources.Load<AudioClip>("CombatAudio/pickup");
         sevenTones[(int)SevenTone.Parry] = Resources.Load<AudioClip>("CombatAudio/glass-break-sfx");
         sevenTones[(int)SevenTone.BossLatch] = Resources.Load<AudioClip>("BossR07/intro-latch");
         sevenTones[(int)SevenTone.BossLand] = Resources.Load<AudioClip>("BossR07/intro-landing");
@@ -120,6 +122,7 @@ public partial class KnightLevel
         {
             SevenTone.Select => .4f,
             SevenTone.Accept => 1.35f,
+            SevenTone.Pickup => .56f,
             SevenTone.SlashSwing => .6f,
             SevenTone.SlashEnemy => .65f,
             SevenTone.SlashWall => .5f,
@@ -224,7 +227,7 @@ public partial class KnightLevel
     void UpdateSevenMenuMusic()
     {
         if (sevenMenuMusic == null || sevenMenuMusic.clip == null) return;
-        bool onMenu = !started && (sevenScreen == SevenScreen.Title || SevenUsesOpeningBackdrop(sevenScreen));
+        bool onMenu = !SevenNewGameTransitionActive && !started && (sevenScreen == SevenScreen.Title || SevenUsesOpeningBackdrop(sevenScreen));
         if (onMenu && !sevenMenuMusic.isPlaying)
         {
             sevenMenuMusic.volume = 0;
@@ -377,8 +380,7 @@ public partial class KnightLevel
 
     void RequestSevenRestart()
     {
-        ConfirmSeven("重新開始本段？", "本輪進度和自動存檔會重新開始。", "重新開始", () => BeginSeven(false),
-            overMain: sevenScreen == SevenScreen.Main);
+        ConfirmSeven("重新開始本關？", $"回到第 {sevenStage} 關入口，重新開始本次關卡。", "重新開始", () => RetrySeven(true));
     }
 
     void RequestSevenMain()

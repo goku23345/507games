@@ -231,7 +231,7 @@ public partial class KnightLevel : MonoBehaviour {
   foreach(var e in inLower?lowerFoes:foes){
    if(e.hp<=0||BossIsIntangible(e)||swingHits.Contains(e)||!PlayerOverlaps(e))continue;
    swingHits.Add(e);bool counter=e.state==3;int amount=combo==3?tuning.thirdAttackDamage:tuning.attackDamage;if(counter)amount=Mathf.RoundToInt(amount*tuning.counterMultiplier);
-   e.hp=Mathf.Max(0,e.hp-amount);message=(counter?"反击":"剑击")+" -"+amount+"，敌人 "+e.hp+"/"+e.maxHP;Debug.Log("PLAYER_HIT_DAMAGE "+amount+" enemyHp="+e.hp);
+   amount=ApplyFoeHealthDamage(e,amount);message=(counter?"反击":"剑击")+" -"+amount+"，敌人 "+e.hp+"/"+e.maxHP;Debug.Log("PLAYER_HIT_DAMAGE "+amount+" enemyHp="+e.hp);
    if(e.hp<=0){
     e.t=0;if(e.exitGuard)BeginR07Defeat(e);else e.anim.CrossFadeInFixedTime("Fall",.1f);
     if(e==foes[0]&&!doorOpen){e.state=5;message="守门者会重新起身，木门仍需扑击撞开。";}
@@ -241,6 +241,10 @@ public partial class KnightLevel : MonoBehaviour {
  }
  void Tick(float dt,float move,bool jump,bool held,bool dodge,bool attack,bool interact=false){
   if(r07LegacyHitStop>0){if(!paused)r07LegacyHitStop=r07LegacyHitStop<=dt+.0001f?0:r07LegacyHitStop-dt;return;}
+  if(started && !paused && hp>0 && R07PhaseLocked){
+   atk=roll=-1;buffer=0;previousX=x;previousY=y;
+   TickBoss(r07PhaseActor,dt);return;
+  }
   clock+=dt;transitionFade=Mathf.Max(0,transitionFade-dt);if(!paused)relayFeedback=Mathf.Max(0,relayFeedback-dt);inv=Mathf.Max(0,inv-dt);if(!paused)coinFeedback=Mathf.Max(0,coinFeedback-dt);if(doorOpen&&!paused)doorEffect=Mathf.Min(1,doorEffect+dt);
   if(!started||won||hp<=0||paused)return;previousX=x;previousY=y;TickLift(dt);TickCoinBursts(dt);
   r07ShakeRemaining=Mathf.Max(0,r07ShakeRemaining-dt);
@@ -374,7 +378,7 @@ public partial class KnightLevel : MonoBehaviour {
  }
  void Visual(float dt){
   VisualSpikes();
-  heroAnim.speed=paused||r07LegacyHitStop>0?0:1;foreach(var e in AllFoes()){if(e.exitGuard){PresentR07(e);continue;}e.anim.speed=heroAnim.speed;e.root.position=new Vector3(e.x,e.y,-1.65f);e.root.rotation=Quaternion.Euler(0,e.face>0?90:-90,0);e.warning.gameObject.SetActive(e.hp>0&&(e.state==1||e.state==2));e.warning.position=new Vector3(e.x+e.face*1.15f,e.y+.035f,-.2f);}
+  heroAnim.speed=paused||R07PhaseLocked||r07LegacyHitStop>0?0:1;foreach(var e in AllFoes()){if(e.exitGuard){PresentR07(e);continue;}e.anim.speed=heroAnim.speed;e.root.position=new Vector3(e.x,e.y,-1.65f);e.root.rotation=Quaternion.Euler(0,e.face>0?90:-90,0);e.warning.gameObject.SetActive(e.hp>0&&(e.state==1||e.state==2));e.warning.position=new Vector3(e.x+e.face*1.15f,e.y+.035f,-.2f);}
   for(int i=0;i<gates.Count;i++)gates[i].gameObject.SetActive(i==0?!doorOpen:foes[i].hp>0);
   for(int i=0;i<doorPlanks.Count;i++){
    var plank=doorPlanks[i];plank.gameObject.SetActive(!doorOpen||doorEffect<.85f);
@@ -416,7 +420,14 @@ public partial class KnightLevel : MonoBehaviour {
   float rx=Mathf.Lerp(previousX,x,alpha),ry=Mathf.Lerp(previousY,y,alpha);
   hero.transform.position=new Vector3(rx,ry-.06f,-1.7f);
   cam.orthographicSize=inLower&&bossEngaged?8.5f:inLower?6.75f:5.625f;cam.transform.position=new Vector3(inLower&&bossEngaged?Mathf.Clamp(rx+1,132.5f,143.5f):Mathf.Clamp(rx+1,inLower?77:7,inLower?128:121),inLower?-13.1f:3.2f,-10);cam.backgroundColor=inLower?new Color(.055f,.055f,.1f):new Color(.07f,.1f,.14f);
-  if(inLower&&bossEngaged)cam.transform.position+=(Vector3)R07CameraOffset(lowerFoes.Find(e=>e.exitGuard));
+  if(inLower&&bossEngaged){
+   var boss=lowerFoes.Find(e=>e.exitGuard);
+   Vector3 center=cam.transform.position;
+   float zoom=cam.orthographicSize;
+   FrameR07Phase(boss,ref center.x,ref center.y,ref zoom);
+   cam.orthographicSize=zoom;
+   cam.transform.position=center+(Vector3)R07CameraOffset(boss);
+  }
  }
  void LateUpdate(){if(sevenActive)PresentSeven();else Present();}
  void Update(){

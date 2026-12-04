@@ -18,6 +18,8 @@ internal sealed partial class R07View
     static readonly int RiftMode = Shader.PropertyToID("_RiftMode");
     static readonly int RiftEcho = Shader.PropertyToID("_RiftEcho");
     static readonly int RiftRegion = Shader.PropertyToID("_RiftRegion");
+    static readonly int PhaseGlow = Shader.PropertyToID("_PhaseGlow");
+    static readonly int PhaseFrame = Shader.PropertyToID("_PhaseFrame");
     static readonly Color RiftGhostColor = new Color(.93f, .61f, 1f);
 
     RiftLayer riftDeparture, riftArrival, riftTrail, riftTrailWake, riftResidue, riftLandingDust;
@@ -235,6 +237,7 @@ internal sealed partial class R07View
         var actor = layers[0];
         riftOriginalMaterial = actor.sharedMaterial;
         actor.sharedMaterial = riftDissolveMaterial;
+        riftBodyProperties.SetFloat(PhaseGlow, 0);
         riftBodyProperties.SetFloat(RiftCutoff, cutoff);
         riftBodyProperties.SetFloat(RiftCharge, charge);
         Rect frame = actor.sprite.rect;
@@ -242,6 +245,23 @@ internal sealed partial class R07View
         riftBodyProperties.SetVector(RiftRegion, new Vector4(frame.y / textureHeight, textureHeight / frame.height, 0, 0));
         actor.SetPropertyBlock(riftBodyProperties);
         riftBodyShaded = true;
+    }
+
+    internal void ShowPhaseTwoGlow()
+    {
+        var actor = layers[0];
+        if (actor.sprite == null) return;
+        LoadRiftView();
+        if (!riftBodyShaded) ShadeRiftBody(0, 0);
+
+        // Limit halo taps to the current animation cell, including substituted wind and rift poses.
+        Rect frame = actor.sprite.rect;
+        var texture = actor.sprite.texture;
+        riftBodyProperties.SetVector(PhaseFrame, new Vector4(
+            (frame.xMin + .5f) / texture.width, (frame.yMin + .5f) / texture.height,
+            (frame.xMax - .5f) / texture.width, (frame.yMax - .5f) / texture.height));
+        riftBodyProperties.SetFloat(PhaseGlow, 1);
+        actor.SetPropertyBlock(riftBodyProperties);
     }
 
     void DrawRiftLayer(RiftLayer layer, Vector2 world, Vector2 scale, float angle, float alpha, float time)

@@ -2,7 +2,7 @@ using UnityEngine;
 
 public partial class KnightLevel
 {
-    const float R07ShockRelease = .483f, R07ShockSpeed = 22f, R07ShockLifetime = 2.4f;
+    const float R07ShockRelease = .483f, R07ShockSpeed = 14f, R07ShockLifetime = 3.8f;
     const float R07UltimateRelease = 1.235f, R07UltimateEnd = 3.235f, R07CannonTravelTime = .133f;
     const float R07CannonTick = .10f, R07ImpactShakeDuration = .30f;
     const float R07CannonHitStop = .04f, R07WallFallPoseDuration = .24f, R07WallGetUpDuration = .66f;
@@ -178,6 +178,15 @@ public partial class KnightLevel
         float wallDistance = Mathf.Abs(r07KnockTo - x);
         r07KnockAge = 0;
         r07KnockDuration = .20f;
+        if (move == R07Move.RamAxe && segment == 1)
+        {
+            // Carry the shoulder victim just ahead of the blade until the upward swing starts.
+            BossBounds(out float bossLeft, out float bossRight);
+            float travel = boss.bossRamScale * BossClip(boss).Motion(R07AxeStart) / R07View.PixelsPerUnit;
+            float endX = Mathf.Clamp(boss.bossOrigin + travel * boss.face, bossLeft, bossRight);
+            r07KnockTo = Mathf.Clamp(endX + boss.face * 1.35f, left, right);
+            r07KnockDuration = Mathf.Max(SevenStep, R07AxeStart - boss.t + SevenStep);
+        }
         if (windSlam) r07KnockDuration = Mathf.Clamp(wallDistance / 52f, .16f, .66f);
         else if (radialAxe)
             r07KnockDuration = Mathf.Clamp(wallDistance / Mathf.Max(2f, Mathf.Abs(radialVelocity.x)),

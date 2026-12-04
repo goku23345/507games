@@ -71,7 +71,8 @@ internal sealed partial class R07View
     }
 
     static Dictionary<string, Clip> clips;
-    static Sprite[] windBurstTrail, windBurstCrystals;
+    static Sprite[] windBurstTrail;
+    static Material windLight;
     static Sprite[] cannonMuzzles, cannonShafts;
     readonly SpriteRenderer[] layers = new SpriteRenderer[4];
     readonly SpriteRenderer accent, effect, windCrystals, warning;
@@ -100,6 +101,8 @@ internal sealed partial class R07View
         layers[3] = AddLayer("R-07 flame arc", 5);
         accent = AddLayer("R-07 charge", 9);
         effect = AddLayer("R-07 wind FX", 12);
+        if (windLight == null) windLight = new Material(Resources.Load<Shader>(Resource + "WindLight"));
+        effect.sharedMaterial = windLight;
         windCrystals = AddLayer("R-07 wind crystals", 13);
         for (int i = 0; i < eruptions.Length; i++)
         {
@@ -170,17 +173,13 @@ internal sealed partial class R07View
     {
         // Frames 39 onward of the source combine a leftward trail with a rightward crystal burst.
         windBurstTrail = new Sprite[wind.Count - WindBurstStartFrame];
-        windBurstCrystals = new Sprite[windBurstTrail.Length];
         var atlas = wind.sprites[0, 0].texture;
         for (int i = 0; i < windBurstTrail.Length; i++)
         {
             Frame frame = wind.frames[WindBurstStartFrame + i];
             float pivotY = 1 - (float)wind.pivotY / frame.h;
-            int burstWidth = frame.w - WindBurstSplitX;
             windBurstTrail[i] = Sprite.Create(atlas, new Rect(frame.x, frame.y, WindBurstSplitX, frame.h),
                 new Vector2(1, pivotY), PixelsPerUnit, 0, SpriteMeshType.FullRect);
-            windBurstCrystals[i] = Sprite.Create(atlas, new Rect(frame.x + WindBurstSplitX, frame.y, burstWidth, frame.h),
-                new Vector2((float)(wind.pivotX - WindBurstSplitX) / burstWidth, pivotY), PixelsPerUnit, 0, SpriteMeshType.FullRect);
         }
     }
 
@@ -233,7 +232,7 @@ internal sealed partial class R07View
         {
             float dx = x - 55.5f, dy = y - 55.5f;
             float edge = Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - 48);
-            if (edge <= 1.1f) pixels[y * size + x] = new Color32(243, 169, 255, 255);
+            if (edge <= 1.9f) pixels[y * size + x] = new Color32(255, 239, 249, 255);
             else if (edge <= 3.1f) pixels[y * size + x] = new Color32(175, 55, 255, 240);
             else if (edge <= 5f) pixels[y * size + x] = new Color32(122, 35, 241, 83);
         }
@@ -248,9 +247,9 @@ internal sealed partial class R07View
         warning.enabled = progress >= 0 && progress < 1;
         if (!warning.enabled) return;
         warning.transform.localPosition = new Vector3(0, 1.29f, 0);
-        warning.transform.localScale = new Vector3(Mathf.Lerp(.74f, 1.10f, progress),
-            Mathf.Lerp(1.03f, 1.38f, progress), 1);
-        warning.color = new Color(1, 1, 1, Mathf.Sin(Mathf.PI * Mathf.Pow(progress, .62f)));
+        warning.transform.localScale = new Vector3(Mathf.Lerp(1.45f, 1.04f, progress),
+            Mathf.Lerp(1.82f, 1.33f, progress), 1);
+        warning.color = new Color(1, 1, 1, .81f + .19f * Mathf.Cos(progress * 16f));
     }
 
     static Sprite CannonWarningSprite(bool reticle)
@@ -298,7 +297,7 @@ internal sealed partial class R07View
         cannonChargeLane.enabled = lane.width > 0;
         cannonChargeLane.transform.position = new Vector3(lane.center.x, lane.center.y, Root.position.z);
         cannonChargeLane.transform.localScale = new Vector3(lane.width * PixelsPerUnit, lane.height * PixelsPerUnit / 32f, 1);
-        cannonChargeLane.color = new Color(1, 1, 1, Mathf.Lerp(.49f, .95f, progress) * intensity);
+        cannonChargeLane.color = new Color(1, 1, 1, Mathf.Lerp(.78f, 1f, progress) * intensity);
         cannonChargeReticle.enabled = true;
         cannonChargeReticle.transform.position = new Vector3(muzzle.x, muzzle.y, Root.position.z);
         cannonChargeReticle.transform.localRotation = Quaternion.Euler(0, 0, 135f * progress);
@@ -361,7 +360,10 @@ internal sealed partial class R07View
         effect.color = withCrystals ? Color.white : new Color(1, 1, 1,
             1 - Mathf.InverseLerp(KnightLevel.R07WindCrystalStart - .10f, KnightLevel.R07WindCrystalStart, age));
         float scale = KnightLevel.R07WindScale;
-        effect.transform.localScale = windCrystals.transform.localScale = new Vector3(scale, scale, 1);
+        effect.transform.localScale = new Vector3(scale, scale, 1);
+        if (withCrystals)
+            ShowEffect(windCrystals, "wind-ring", age - KnightLevel.R07WindCrystalStart, direction,
+                new Vector2(crystalX, KnightLevel.R07WindCrystalOrigin.y));
         var wind = Get("wind-fx");
         if (windAge < 0 || windAge >= wind.Seconds) return;
         int index = wind.Index(windAge);
@@ -375,8 +377,6 @@ internal sealed partial class R07View
         float croppedCenter = (wind.pivotX - WindBurstSplitX) * scale / PixelsPerUnit;
         int burstFrame = index - WindBurstStartFrame;
         Set(effect, windBurstTrail[burstFrame], -direction, new Vector2(-origin.x - croppedCenter, origin.y));
-        Set(windCrystals, windBurstCrystals[burstFrame], direction,
-            new Vector2(crystalX, KnightLevel.R07WindCrystalOrigin.y));
     }
 
     internal void ShowShockwave(float age, Vector2 position, Vector2 direction, int facing)

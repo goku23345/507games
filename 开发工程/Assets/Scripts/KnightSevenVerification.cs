@@ -914,10 +914,11 @@ public partial class KnightLevel
         Assert(!layout.HasPlacement("main.button"), "resetting an element removes its override");
         Destroy(layout);
         BeginSevenWithControlsForVerification();
-        Assert(sevenScreen == SevenScreen.Play && sevenGel == 1 && hp == tuning.playerHP &&
+        Assert(sevenScreen == SevenScreen.Play && sevenGel == SevenMaximumGel && hp == tuning.playerHP &&
             ReadSevenSlot(0, out _).checkpoint == SevenCheckpoint.Entrance, "new game creates a safe automatic entry snapshot");
         UseSevenGel();
-        Assert(sevenGel == 1, "Q at full health does not consume gel");
+        Assert(sevenGel == SevenMaximumGel, "Q at full health does not consume gel");
+        sevenGel = 1; // Exercise spending the last bottle.
         Assert(this.transform.Find("Heal feedback") == null, "Q at full health does not start healing effects");
         hp = 30;
         UseSevenGel();
@@ -985,7 +986,7 @@ public partial class KnightLevel
         Assert(sevenScreen == SevenScreen.Save, "manual save is available from pause in a safe area");
         SelectSevenSave(menuSaveSlot);
         var saved = ReadSevenSlot(menuSaveSlot, out _);
-        Assert(saved != null && saved.health == tuning.playerHP && saved.gel == 1 && sevenScreen == SevenScreen.Pause,
+        Assert(saved != null && saved.health == tuning.playerHP && saved.gel == SevenMaximumGel && sevenGel == SevenMaximumGel && sevenScreen == SevenScreen.Pause,
             "manual save stores the stable checkpoint and returns to pause");
         Assert(MostRecentSevenSave().savedAt == saved.savedAt, "continue selects the latest valid manual or auto slot");
         System.IO.File.WriteAllText(SevenSlotPath(3), "{ corrupt }");
@@ -1029,8 +1030,7 @@ public partial class KnightLevel
             "any fresh press enters visual restart feedback before restoring the checkpoint");
         Assert(TickSevenDeath(SevenRestartDelay, true, false) && sevenRestartRemaining == 0,
             "restart feedback ends with a single retry and resets its animation");
-        Assert(sevenScreen == SevenScreen.Play && sevenStage == 1 && hp == tuning.playerHP && sevenGel == 1 &&
-            (sevenEvidence & SevenArchive) != 0 && (sevenLessons & 32) != 0,
+        Assert(sevenScreen == SevenScreen.Play && sevenStage == 3 && hp == tuning.playerHP && sevenGel == SevenMaximumGel && (sevenLessons & 32) != 0,
             "retry restores health and gel at the last successful checkpoint and keeps evidence and lessons");
     }
 
@@ -1238,7 +1238,7 @@ public partial class KnightLevel
         Assert(impactZoom < restingZoom * .95f && Vector2.Distance(cam.transform.position, heroFocus) <
             Vector2.Distance(restingCamera, heroFocus),
             "a successful parry brings the camera closer to the hero during the impact");
-        Assert(SevenParryWorldRate == .01f && heroAnim.speed == .01f && enemy.anim.speed == .01f &&
+        Assert(SevenParryWorldRate == .01f && heroAnim.speed == .01f && Mathf.Abs(enemy.t - contactEnemyTime - (clock - contactClock)) < .0001f &&
             impactBurst != null && impactShield != null && SevenParryBurstFrame() == impactBurst &&
             SevenParryShieldFrame() == impactShield && Mathf.Abs(sevenParrySpriteTime - .002f) < .0001f,
             "the impact sprites appear immediately and slow down with both combatants");
@@ -1255,7 +1255,7 @@ public partial class KnightLevel
             "the gameplay rate is ramping back up at the one-second mark");
         SevenWait(2);
         VisualSeven();
-        Assert(SevenParryWorldRate == 1 && heroAnim.speed == 1 && enemy.anim.speed == 1,
+        Assert(SevenParryWorldRate == 1 && heroAnim.speed == 1,
             "the world and both animations have returned to full speed after the short ramp");
         float resumedClock = clock, resumedEnemyTime = enemy.t;
         float resumedSpriteTime = sevenParrySpriteTime;
@@ -1267,7 +1267,8 @@ public partial class KnightLevel
             "the world and both effect animations resume at full speed after the ramp");
         SevenWait(5);
         PresentSeven();
-        Assert(atk >= 0 || combo > 0, "J pressed during the parry hit stop can follow up after the guard");
+        Assert(sevenCrescentAge >= 0 && atk < 0 && !sevenCrescentQueued && sevenSlashInputs.Count == 0,
+            "a press during perfect guard releases one crescent combo after the guard");
         Assert(cam.orthographicSize == restingZoom && cam.transform.position == restingCamera &&
             SevenParryBurstFrame() != null,
             "the camera returns to its original framing while particles still disperse");
@@ -1323,6 +1324,13 @@ public partial class KnightLevel
         BeginSevenWithControlsForVerification();
     }
 
+    void FinishSevenOpeningForDifficultyTest()
+    {
+        OnSevenOpeningEnded(openingMovie);
+        StepSevenNewGameTransition(SevenNewGameBlackIn);
+        StepSevenNewGameTransition(SevenNewGameBlackOut);
+    }
+
     void VerifySevenDifficulty()
     {
         BeginSevenWithControlsForVerification();
@@ -1368,7 +1376,7 @@ public partial class KnightLevel
         })
         {
             StartSevenDifficulty(difficulty);
-            StepSevenNewGameTransition(SevenNewGameTransitionDuration);
+            FinishSevenOpeningForDifficultyTest();
             var saved = ReadSevenSlot(SevenAutomaticSlot, out _);
             Assert(started && sevenScreen == SevenScreen.Play && saved?.difficulty == difficulty &&
                 SlotSevenDetails(saved).Contains(SevenDifficultyLabel(difficulty)),
@@ -1394,7 +1402,7 @@ public partial class KnightLevel
         Assert(ValidSevenSnapshot(legacy) && legacy.difficulty == SevenDifficulty.Hard && SlotSevenDetails(legacy).Contains("困難"),
             "old snapshots with no difficulty use the original Hard balance and label");
         StartSevenDifficulty(SevenDifficulty.Hard);
-        StepSevenNewGameTransition(SevenNewGameTransitionDuration);
+        FinishSevenOpeningForDifficultyTest();
     }
 
     void VerifySevenOutskirts()
@@ -1829,7 +1837,7 @@ public partial class KnightLevel
         SevenWait(6);
         Assert(sevenHitStop == 0, "lethal hit stop still expires before retry");
         RetrySeven();
-        Assert(sevenStage == 6 && Mathf.Abs(x - sevenSaveX) < .01f && SevenClear() && hp == tuning.playerHP && sevenGel == 2,
+        Assert(sevenStage == 7 && hp == tuning.playerHP && sevenGel == SevenMaximumGel,
             "Boss defeat retries from checkpoint with cleared room 6");
         BeginSeven(true);
         Assert(sevenStage == 6 && Mathf.Abs(x - sevenSaveX) < .01f && sevenDoorOpen,

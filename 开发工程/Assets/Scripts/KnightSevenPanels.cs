@@ -114,7 +114,10 @@ public partial class KnightLevel
     {
         // Positions are in the menu artboard's 1920×1080 coordinate space.
         float characterEntrance = SevenMainCharacterEntrance(time);
-        Rect character = NeonPlace("screen.Main.character", "角色插畫", SevenMainArtBox(1, 26, 1321, 1054));
+        const float portraitHeight = 1054;
+        float portraitWidth = sevenMainCharacter != null ? portraitHeight * sevenMainCharacter.width / sevenMainCharacter.height : portraitHeight * 2 / 3;
+        Rect character = NeonPlace(NeonUiLayout.MainPortraitId, "陳朗立繪",
+            SevenMainArtBox(661 - portraitWidth * .5f, 26, portraitWidth, portraitHeight));
         character.position += SevenMainCharacterParallax + Vector2.left * (124 * (1 - characterEntrance));
         DrawSevenTitleClipped(character, sevenMainCharacter, characterEntrance);
 
@@ -285,7 +288,7 @@ public partial class KnightLevel
             return;
         }
 
-        string[] labels = { "設定", "操作教學", "角色背包", "手動存檔", "讀取存檔", "重新開始本段" };
+        string[] labels = { "設定", "操作教學", "角色背包", "手動存檔", "讀取存檔", "重新開始本關" };
         string[] tags = { "SETTINGS", "CONTROLS", "INVENTORY", "SAVE", "LOAD", "RESTART" };
         for (int i = 0; i < labels.Length; i++)
         {
@@ -619,7 +622,7 @@ public partial class KnightLevel
                 18, sevenCompletionWriteFailed ? NeonRed : NeonGreen);
         }
         if (sevenCompletionWriteFailed && NeonButton(new Rect(375, 311, 530, 44), "重試保存", "RETRY", NeonRed))
-            sevenCompletionWriteFailed = !SaveSevenCheckpoint(SevenCheckpoint.Complete, sevenGel);
+            sevenCompletionWriteFailed = !SaveSevenCheckpoint(SevenCheckpoint.Complete, SevenMaximumGel);
         if (NeonButton(new Rect(375, 370, 530, 44), "查看證據", "EVIDENCE")) OpenSevenEvidence(SevenScreen.Results);
         if (NeonButton(new Rect(375, 435, 530, 44), "回到地下門", "RETURN", NeonAmber, !sevenCompletionWriteFailed))
             SetSevenScreen(SevenScreen.Play);

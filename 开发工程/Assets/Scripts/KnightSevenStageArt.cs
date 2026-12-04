@@ -100,7 +100,7 @@ public partial class KnightLevel
             case 5:
                 DrawSevenOfficeProp(room, "cabinet", 548, 299);
                 DrawSevenOfficeProp(room, "notice", 887, 264);
-                DrawSevenOfficeProp(room, "desk", 1240, 247);
+                DrawSevenOfficeProp(room, "desk", SevenMapCatalog.OfficeDeskLeftPixel, SevenMapCatalog.OfficeDeskTopPixel);
                 break;
             case 6:
                 DressSevenLiftShaft(room);
@@ -138,6 +138,25 @@ public partial class KnightLevel
         var cabin = DrawSevenStagePixels(room, "lift", 1611, cabinTop, SevenMechanismOrder);
         HideSevenModuleMesh(mechanism);
         cabin.transform.SetParent(mechanism, true);
+        // Stack native-size steel sections behind the floor so they emerge with the car.
+        var floorArt = room.stageSprites["ground"];
+        const int panelHeight = 54;
+        int panelWidth = Mathf.RoundToInt(cabin.sprite.rect.width);
+        var panel = Sprite.Create(floorArt.texture,
+            new Rect(floorArt.rect.x + 320, floorArt.rect.yMax - 64, panelWidth, panelHeight),
+            Vector2.one * .5f, floorArt.pixelsPerUnit);
+        panel.name = "Lift base panel";
+        float ppu = SevenMapCatalog.StagePixelsPerUnit;
+        float bodyTop = cabin.transform.position.y - (cabin.sprite.rect.height * .5f - 1) / ppu;
+        float bodyLeft = cabin.transform.position.x - panelWidth * .5f / ppu;
+        int panels = Mathf.CeilToInt((lift.top - lift.bottom) * ppu / panelHeight);
+        for (int i = 0; i < panels; i++)
+        {
+            var section = DrawSevenNaturalSprite(room, panel, bodyLeft,
+                bodyTop - i * panelHeight / ppu, SevenSurfaceOrder - 1);
+            section.transform.SetParent(mechanism, true);
+        }
+
 
         var wall = sevenLiftZone.transform.Find("Lift wall / must go over top");
         if (wall != null) HideSevenModuleMesh(wall);

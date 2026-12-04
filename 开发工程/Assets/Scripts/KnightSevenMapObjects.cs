@@ -344,7 +344,7 @@ public partial class KnightLevel
             gel.visual.SetActive(false);
             sevenGel++;
             sevenDirty = true;
-            SevenSound(SevenTone.WorldCue);
+            SevenSound(SevenTone.Pickup);
             SevenMessage("已取得恢復凝膠。", SevenNotice.Recovery);
             if (sevenGel >= SevenMaximumGel) return;
         }
