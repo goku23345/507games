@@ -53,7 +53,7 @@ public partial class KnightLevel
         var art = enemy.art;
         var sprite = enemy.sprite;
         foe.root.position = new Vector3(foe.x, foe.y, -1.6f);
-        foe.root.gameObject.SetActive(foe.hp > 0 || foe.state == 4);
+        foe.root.gameObject.SetActive(foe.hp > 0 || foe.state == 4 && clock < enemy.deathAt + .75f);
         if (!foe.root.gameObject.activeSelf) return;
 
         float hitAge = clock - enemy.hitAt;

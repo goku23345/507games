@@ -20,7 +20,7 @@ public partial class KnightLevel : MonoBehaviour {
  new CoinSpot(15.1f,3.75f,true),new CoinSpot(16.3f,3.75f,true),new CoinSpot(19.2f,2.3f,true),new CoinSpot(20.3f,2.3f,true),new CoinSpot(80.5f,-14.35f,true),new CoinSpot(90.5f,-13.15f,true),new CoinSpot(104,-15.75f,true)};
  class Foe {
   public float x,home,y,left,right,t;
-  public int hp=60,maxHP=60,face=-1,state;
+  public int hp=60,maxHP=60,face=-1,state,mapDamage=-1;
   public Transform root,warning;
   public Animator anim;
   public bool ramHit,exitGuard;
@@ -56,7 +56,7 @@ public partial class KnightLevel : MonoBehaviour {
  readonly List<Foe> lowerFoes=new List<Foe>();readonly List<Transform> hatchVisuals=new List<Transform>();
  string RootPath {get{return Application.dataPath+"/../../";}}
  Material Mat(Color c){var m=new Material(Resources.Load<Material>("Block"));m.color=c;return m;}
- Transform Box(string name,Vector3 pos,Vector3 size,Color c){var o=GameObject.CreatePrimitive(PrimitiveType.Cube);o.name=name;Destroy(o.GetComponent<Collider>());o.transform.position=pos;o.transform.localScale=size;o.GetComponent<Renderer>().sharedMaterial=Mat(c);return o.transform;}
+ Transform Box(string name,Vector3 pos,Vector3 size,Color c){var o=GameObject.CreatePrimitive(PrimitiveType.Cube);o.name=name;Destroy(o.GetComponent<BoxCollider>());o.transform.position=pos;o.transform.localScale=size;o.GetComponent<Renderer>().sharedMaterial=Mat(c);return o.transform;}
  void Start(){
   tuning=Resources.Load<CombatTuning>("CombatTuning");if(tuning==null)tuning=ScriptableObject.CreateInstance<CombatTuning>();speed=tuning.walkSpeed;jumpSpeed=tuning.jumpVelocity;gravity=tuning.gravity;
   var args=System.Environment.GetCommandLineArgs();
@@ -229,7 +229,7 @@ public partial class KnightLevel : MonoBehaviour {
   if(ram){if(!new Rect(x-tuning.playerHalfWidth,y+tuning.playerBodyBottom,tuning.playerHalfWidth*2,tuning.playerBodyHeight).Overlaps(new Rect(x-1,e.y+.1f,2,1.8f)))return;}
   else if(!EnemyOverlaps(e))return;
   if(EvadeContact())return;
-  int amount=ram?tuning.ramDamage:tuning.enemyDamage;
+  int amount=e.mapDamage>=0?e.mapDamage:ram?tuning.ramDamage:tuning.enemyDamage;
   amount=ApplyPlayerDamage(amount, fromEnemy: true);message="受伤 -"+amount+"，生命 "+hp+"/"+tuning.playerHP;Debug.Log("HERO_HIT damage="+amount+" hp="+hp);
   if(hp<=0&&!sevenActive){Play("Death");message="倒下了。Enter 检查点复活，R 全关重开。";}
  }

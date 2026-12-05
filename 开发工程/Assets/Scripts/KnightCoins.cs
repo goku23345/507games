@@ -14,6 +14,7 @@ public partial class KnightLevel
         public string mapKey;
         public CoinSpot spot;
         public bool taken;
+        public int heal;
         public SpriteRenderer renderer;
         public Transform shape => renderer.transform;
     }
@@ -39,16 +40,17 @@ public partial class KnightLevel
     float coinFeedback;
     Vector3 coinFeedbackPosition;
 
-    void AddWorldCoin(CoinSpot spot, Transform parent = null, int stage = 0, string mapId = null)
+    void AddWorldCoin(CoinSpot spot, Transform parent = null, int stage = 0, string mapId = null, int heal = 0, Color? tint = null)
     {
         int id = mapId != null ? SevenCoinTotal + sevenAddedCoinCount++ : sevenActive ? sevenBaseCoinCount++ : coins.Count;
         var shape = new GameObject($"金幣 {id + 1:00}" + (spot.bonus ? " / 獎勵" : ""));
         shape.transform.SetParent(parent, false);
         var renderer = shape.AddComponent<SpriteRenderer>();
         renderer.sortingOrder = 2;
+        renderer.color = tint ?? Color.white;
         var coin = new WorldCoin
         {
-            id = id, stage = stage, spot = spot, renderer = renderer,
+            id = id, stage = stage, spot = spot, renderer = renderer, heal = Mathf.Max(0, heal),
             mapKey = mapId == null ? null : MapCoinPrefix + mapId
         };
         coin.taken = CoinWasCollected(coin);
@@ -70,6 +72,7 @@ public partial class KnightLevel
             coin.taken = true;
             coin.shape.gameObject.SetActive(false);
             coinsTaken++;
+            if (coin.heal > 0) hp = Mathf.Min(tuning.playerHP, hp + coin.heal);
             if (sevenActive)
             {
                 SevenSound(SevenTone.Pickup);

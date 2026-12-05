@@ -17,6 +17,7 @@ public partial class KnightLevel
         public string key;
         public Rect hitbox;
         public SpriteRenderer visual, halo;
+        public int count;
     }
 
     sealed class SevenMapStairs
@@ -276,39 +277,45 @@ public partial class KnightLevel
         root.SetParent(room.root.transform, false);
         root.position = new Vector3(point.x, point.y, 0);
         var module = root.gameObject.AddComponent<WhiteboxSpikes>();
-        module.width = size.x;
+        size.x = SevenMapCatalog.SpikeWidth(SevenMapCatalog.SpikeCount(size.x));
         module.height = size.y;
         var trap = new SevenMapTrap { module = module };
         trap.strip = BuildSpikeVisuals(module, Mathf.Clamp(Mathf.RoundToInt(size.x / .33f), 2, 36), trap.teeth);
-        if (room.stageSprites != null && room.stageSprites.TryGetValue("spike-teeth", out var teethSprite) &&
-            Mathf.Approximately(size.x, teethSprite.rect.width / SevenMapCatalog.StagePixelsPerUnit) &&
-            Mathf.Approximately(size.y, teethSprite.rect.height / SevenMapCatalog.StagePixelsPerUnit))
+        var teethSprite = Resources.Load<Sprite>("StageArt/Stage3/spike-teeth");
+        if (teethSprite != null)
         {
-            var art = DrawSevenNaturalSprite(room, teethSprite, point.x - size.x * .5f,
-                point.y + size.y, SevenMechanismOrder);
             var edge = new GameObject("伸縮刺列").transform;
             edge.SetParent(root, false);
-            art.transform.SetParent(edge, true);
+            var art = new GameObject("地刺原圖").AddComponent<SpriteRenderer>();
+            art.transform.SetParent(edge, false);
+            art.sprite = teethSprite;
+            art.drawMode = SpriteDrawMode.Tiled;
+            float scale = teethSprite.pixelsPerUnit / SevenMapCatalog.StagePixelsPerUnit;
+            art.size = new Vector2(size.x / scale, teethSprite.rect.height / teethSprite.pixelsPerUnit);
+            art.transform.localPosition = new Vector3(0, size.y * .5f, -1.45f);
+            art.transform.localScale = new Vector3(scale, size.y * teethSprite.pixelsPerUnit / teethSprite.rect.height, 1);
+            art.sortingOrder = SevenMechanismOrder;
             foreach (var tooth in trap.teeth) HideSevenModuleMesh(tooth);
             trap.teeth.Add(edge);
         }
         room.traps.Add(trap);
     }
 
-    void BuildSevenMapGel(SevenRoom room, string id, Vector2 point)
+    void BuildSevenMapGel(SevenRoom room, string id, Vector2 point, int count = 1, Color? tint = null)
     {
         var visual = new GameObject("恢復凝膠拾取").AddComponent<SpriteRenderer>();
         visual.transform.SetParent(room.root.transform, false);
         visual.transform.position = new Vector3(point.x, point.y + PickupArt.PotionDisplayLift, -1.75f);
         visual.sortingOrder = 2;
         visual.sprite = PickupArt.Potion(clock);
+        visual.color = tint ?? Color.white;
         var halo = new GameObject("藥瓶霓虹光圈").AddComponent<SpriteRenderer>();
         halo.transform.SetParent(visual.transform, false);
         halo.sprite = PickupArt.PotionHalo;
         halo.sortingOrder = visual.sortingOrder - 1;
         var gel = new SevenMapGel
         {
-            key = "gel/" + id, visual = visual, halo = halo,
+            key = "gel/" + id, visual = visual, halo = halo, count = Mathf.Max(1, count),
             hitbox = new Rect(point - new Vector2(.26f, .26f), Vector2.one * .52f)
         };
         gel.visual.gameObject.SetActive(!sevenMapPickups.Contains(gel.key));
@@ -347,10 +354,11 @@ public partial class KnightLevel
         {
             if (!gel.visual.gameObject.activeSelf || !gel.hitbox.Overlaps(body) || !sevenMapPickups.Add(gel.key)) continue;
             gel.visual.gameObject.SetActive(false);
-            sevenGel++;
+            int collected = Mathf.Min(gel.count, SevenMaximumGel - sevenGel);
+            sevenGel += collected;
             sevenDirty = true;
             SevenSound(SevenTone.Pickup);
-            SevenMessage("已取得恢復凝膠。", SevenNotice.Recovery);
+            SevenMessage($"已取得恢復凝膠 ×{collected}。", SevenNotice.Recovery);
             if (sevenGel >= SevenMaximumGel) return;
         }
     }

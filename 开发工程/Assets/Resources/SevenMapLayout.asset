@@ -12,35 +12,334 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bc73721fdae3468ead0670a052274ec8, type: 3}
   m_Name: SevenMapLayout
   m_EditorClassIdentifier: Assembly-CSharp::SevenMapLayout
-  placements: []
+  instances: []
+  placements:
+  - stage: 1
+    id: coin-1
+    position: {x: -28.5, y: 8.8}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 1
+    id: coin-2
+    position: {x: -11.75, y: 14.212218}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 1
+    id: coin-3
+    position: {x: -12.537987, y: 14.280288}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 2
+    id: coin-2
+    position: {x: 7.75, y: 0.85}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 2
+    id: coin-3
+    position: {x: 8.5, y: 0.85}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 2
+    id: coin-4
+    position: {x: 27, y: 0.85}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 2
+    id: coin-6
+    position: {x: 28, y: 0.85}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 3
+    id: second-step
+    position: {x: 20.958334, y: 0}
+    size: {x: 2.875, y: 0.6666667}
+    removed: 0
+  - stage: 3
+    id: second-spikes
+    position: {x: 20.958334, y: 0.6666667}
+    size: {x: 2.875, y: 0.5625}
+    removed: 0
+  - stage: 3
+    id: cover-low
+    position: {x: 30.083334, y: 0}
+    size: {x: 2.4375, y: 2.125}
+    removed: 0
+  - stage: 3
+    id: coin-1
+    position: {x: 12.5, y: 2.6}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 3
+    id: coin-2
+    position: {x: 24.229168, y: 2.6}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 4
+    id: coin-1
+    position: {x: 18.5, y: 0.75}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
+  - stage: 5
+    id: coin-1
+    position: {x: 7.265625, y: 0.5}
+    size: {x: 0.36, y: 0.36}
+    removed: 0
   additions:
   - stage: 1
     id: a54ebc10072f4963b5a18ac1ec0a71f0
     type: 6
-    position: {x: 1.2, y: 9.59}
+    position: {x: 3.45, y: 9.34}
     size: {x: 0.36, y: 0.36}
+    appearance: 0
   - stage: 1
     id: c5ac944efce94e109be76ce4cb88c17d
     type: 6
-    position: {x: 21.8, y: 9.88}
+    position: {x: 23.55, y: 9.88}
     size: {x: 0.36, y: 0.36}
+    appearance: 0
   - stage: 1
     id: c8dc7dd1b2b24c0f9ebc621747c71e2f
     type: 6
     position: {x: 24.4, y: 9.83}
     size: {x: 0.36, y: 0.36}
+    appearance: 0
   - stage: 1
     id: b9c2b0472925443fb44ddea04e0dee2e
     type: 6
-    position: {x: 28.2, y: 9.88}
+    position: {x: 26.2, y: 9.88}
     size: {x: 0.36, y: 0.36}
+    appearance: 0
   - stage: 1
     id: 2b3cc70845924a7fa5cb124fc32e5fdf
     type: 6
-    position: {x: 5.1, y: 9.57}
+    position: {x: 5.1, y: 9.32}
     size: {x: 0.36, y: 0.36}
+    appearance: 0
   - stage: 1
     id: 4a5a6a828fda44e5bce46135b2136fe2
     type: 6
-    position: {x: 18.55, y: 10.02}
+    position: {x: 27.05, y: 9.77}
     size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 1
+    id: ece2d53079934d3baca76cb9f7c08f3b
+    type: 6
+    position: {x: -27.5, y: 8.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 1
+    id: 5e75badeddc344a09e051f82d1c11493
+    type: 6
+    position: {x: -26.75, y: 8.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 1
+    id: c5e06b0da7a94380b0b0fa105ce1c3eb
+    type: 6
+    position: {x: -11, y: 14.25}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 1
+    id: 9f01809df03b4802a501a42438faff08
+    type: 6
+    position: {x: 4.25, y: 9.25}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 1
+    id: 053af85009b14321b5fc0946e2fcdafe
+    type: 6
+    position: {x: 27.75, y: 9.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 2
+    id: a2b5ef7bfb2e464f9959c3fe5aa8dad3
+    type: 4
+    position: {x: -0.5, y: 0}
+    size: {x: 0.8, y: 2.1}
+    appearance: 0
+  - stage: 3
+    id: 2e7dce748e024afd98802ea1e5aa6eb3
+    type: 0
+    position: {x: 12.5, y: 2.25}
+    size: {x: 4, y: 0.44}
+    appearance: 0
+  - stage: 3
+    id: b539d0a4e2444680a5f9782406ecb7ab
+    type: 3
+    position: {x: 11.25, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 6be77bd538c4410ea4b0a6b72ddfc4a6
+    type: 3
+    position: {x: 12.75, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: c87634ca1f234dc2a2d0f762d2bf34cb
+    type: 3
+    position: {x: 14.25, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 66fbc5ebad55428fb08fe20f61aba8ef
+    type: 3
+    position: {x: 15.75, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: b07862d16218422cb75a6c639d35c324
+    type: 3
+    position: {x: 17.25, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 856ecdbb2cb047889afc610604066c89
+    type: 3
+    position: {x: 18.75, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 8ac4d3eb34864f2f883d49d744c53c71
+    type: 0
+    position: {x: 19, y: 3.25}
+    size: {x: 4, y: 0.44}
+    appearance: 0
+  - stage: 3
+    id: bff950931d99445696144309f1d71a5f
+    type: 0
+    position: {x: 25.5, y: 2.25}
+    size: {x: 4, y: 0.44}
+    appearance: 0
+  - stage: 3
+    id: 3d40bc34e9a942bd914cda88de300f5c
+    type: 6
+    position: {x: 13, y: 2.6}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 3
+    id: 72d71b7b40ca45df8fc6d3662e1a5164
+    type: 6
+    position: {x: 13.5, y: 2.6}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 3
+    id: 98255baa204943b4b3c9985b42cd022c
+    type: 6
+    position: {x: 24.75, y: 2.6}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 3
+    id: 318ddec3e26c4313b9f721cea046827e
+    type: 6
+    position: {x: 25.25, y: 2.6}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 3
+    id: 3a2474c38850400bbbe74b691e2315fe
+    type: 3
+    position: {x: 23.18, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 2db07c35dc7b40edb0f5380bf6c8e0f9
+    type: 3
+    position: {x: 24.63, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 57cc3081057d445783e345fe9a668678
+    type: 3
+    position: {x: 26.25, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 3
+    id: 06d8d32fd6564dc1abe49bf319ea8064
+    type: 3
+    position: {x: 27.75, y: 0}
+    size: {x: 1.5, y: 0.65}
+    appearance: 0
+  - stage: 4
+    id: 2f6ef2577b24492faff19d4eb060af31
+    type: 6
+    position: {x: 19.25, y: 0.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 4
+    id: 8eb21c14ed73474990b6ccbcfebcbd87
+    type: 6
+    position: {x: 20, y: 0.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 4
+    id: 693c9e9a34d140168e148b25216f505c
+    type: 6
+    position: {x: -5.25, y: 0.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 4
+    id: 9dfcbf6d0f5c4dae9396bc46ccabd5ce
+    type: 6
+    position: {x: -4.5, y: 0.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 4
+    id: 489466c139864c1badfd4de8d9f706df
+    type: 6
+    position: {x: -3.75, y: 0.75}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 3
+    id: cf9f69d0beec492db29712f86691779b
+    type: 1
+    position: {x: 7, y: 0}
+    size: {x: 1, y: 1.35}
+    appearance: 0
+  - stage: 4
+    id: 5c978860f85e4e64a2f259e04b7d841f
+    type: 4
+    position: {x: 17.5, y: 0}
+    size: {x: 0.8, y: 2.1}
+    appearance: 1
+  - stage: 4
+    id: ceee785137f845938cc0b8886e63b6ad
+    type: 4
+    position: {x: 14.5, y: 0}
+    size: {x: 0.8, y: 2.1}
+    appearance: 1
+  - stage: 3
+    id: b48b352ed2784982985a611ecae0376f
+    type: 4
+    position: {x: 17.75, y: 3.25}
+    size: {x: 0.8, y: 2.1}
+    appearance: 1
+  - stage: 3
+    id: 50d7491780e74a92af893662e3ff262b
+    type: 5
+    position: {x: 3.5, y: 0}
+    size: {x: 0.8, y: 2.1}
+    appearance: 1
+  - stage: 2
+    id: 6dea4b22090f4e5189a0ae6a2ef48bee
+    type: 5
+    position: {x: 9.5, y: 0}
+    size: {x: 0.8, y: 2.1}
+    appearance: 1
+  - stage: 2
+    id: e7c273d4b1444b4b8b4eb40c1c0c1afe
+    type: 4
+    position: {x: 29.5, y: 0}
+    size: {x: 0.8, y: 2.1}
+    appearance: 1
+  - stage: 5
+    id: d4595348590a4ab8879ce5fa1285ec08
+    type: 6
+    position: {x: 8, y: 0.5}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0
+  - stage: 5
+    id: 272857c479834dfc90e1a1ca9e0fccff
+    type: 6
+    position: {x: 8.75, y: 0.5}
+    size: {x: 0.36, y: 0.36}
+    appearance: 0

@@ -32,17 +32,24 @@ public partial class KnightLevel
         nextOpeningShot = 0;
         var host = new GameObject("Opening movie");
         host.transform.SetParent(transform, false);
+        #if !UNITY_WEBGL || UNITY_EDITOR
         var audio = host.AddComponent<AudioSource>();
         audio.playOnAwake = false;
         audio.volume = sevenMusicVolume;
+        #endif
         openingMovie = host.AddComponent<VideoPlayer>();
         openingMovie.playOnAwake = false;
         openingMovie.source = VideoSource.Url;
         openingMovie.url = new System.Uri(System.IO.Path.Combine(Application.streamingAssetsPath, "opening.mp4")).AbsoluteUri;
         openingMovie.renderMode = VideoRenderMode.APIOnly;
         openingMovie.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;
+        #if UNITY_WEBGL && !UNITY_EDITOR
+        openingMovie.audioOutputMode = VideoAudioOutputMode.Direct;
+        openingMovie.SetDirectAudioVolume(0, sevenMaster * sevenMusicVolume);
+        #else
         openingMovie.audioOutputMode = VideoAudioOutputMode.AudioSource;
         openingMovie.SetTargetAudioSource(0, audio);
+        #endif
         openingMovie.loopPointReached += OnSevenOpeningEnded;
         openingMovie.errorReceived += OnSevenOpeningError;
         openingMovie.Prepare();

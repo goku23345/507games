@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Under the Mask</title>
+  <style>
+    * { box-sizing: border-box }
+    html, body { margin: 0; width: 100%; height: 100%; background: #05050b; color: #eee }
+    body { display: grid; place-items: center; font: 16px system-ui, sans-serif }
+    canvas { display: block; width: min(100vw, 177.778vh); height: min(100vh, 56.25vw); outline: none; background: #000 }
+    #loading { position: absolute; text-align: center }
+    progress { display: block; margin: .8em auto; width: 14em; accent-color: #49f4ec }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="0" aria-label="Under the Mask 遊戲畫面"></canvas>
+  <div id="loading" role="status"><span>遊戲載入中</span><progress max="1" value="0"></progress></div>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    const canvas = document.querySelector("#game");
+    const loading = document.querySelector("#loading");
+    const config = {
+#if PROGRESSIVE_ASSET_LOADING
+      primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
+      secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
+#else
+      dataUrl: "Build/{{{ DATA_FILENAME }}}",
+#endif
+      frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+      codeUrl: "Build/{{{ CODE_FILENAME }}}",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      autoSyncPersistentDataPath: true,
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+    };
+    createUnityInstance(canvas, config, fraction => {
+      loading.querySelector("progress").value = fraction;
+    }).then(() => {
+      loading.hidden = true;
+      canvas.focus();
+    }).catch(error => {
+      loading.textContent = "遊戲載入失敗，請重新整理頁面。";
+      console.error(error);
+    });
+  </script>
+</body>
+</html>

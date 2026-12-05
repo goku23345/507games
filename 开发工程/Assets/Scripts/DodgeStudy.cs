@@ -15,7 +15,7 @@ public class DodgeStudy : MonoBehaviour {
  };
  float[] times={0,.16f,.38f,.61f,.85f,1};
  Material Mat(Color c){var m=new Material(Resources.Load<Material>("Block"));m.color=c;return m;}
- Transform Box(string n, Material m){var o=GameObject.CreatePrimitive(PrimitiveType.Cube);o.name=n;o.GetComponent<Renderer>().sharedMaterial=m;Destroy(o.GetComponent<Collider>());return o.transform;}
+ Transform Box(string n, Material m){var o=GameObject.CreatePrimitive(PrimitiveType.Cube);o.name=n;o.GetComponent<Renderer>().sharedMaterial=m;Destroy(o.GetComponent<BoxCollider>());return o.transform;}
  Transform enemy,zone,weapon; Animator enemyAnim;
  float ex=2.6f,phaseTime=0,attackTime=-1,hurt=0,enemyFlash=0; int hp=3,ehp=4,enemyFace=-1; bool attackApplied=false; 
  enum Phase { Approach, Windup, Strike, Recover, Dead } Phase phase;

@@ -279,6 +279,17 @@ public sealed class SevenMapEditorWindow : EditorWindow
                 Edit(item, point, size);
             }
             int added = draftAdditions.FindIndex(entry => entry.stage == stage && entry.id == item.Id);
+            if (added >= 0 && item.Kind == SevenMapKind.Enemy)
+            {
+                var entry = draftAdditions[added];
+                int appearance = EditorGUILayout.Popup("出場時機", (int)entry.appearance, new[] { "首次到訪", "取得鑰匙後回程" });
+                if (appearance != (int)entry.appearance)
+                {
+                    Undo.RegisterCompleteObjectUndo(this, "調整敵人出場時機");
+                    entry.appearance = (SevenEnemyAppearance)appearance;
+                    draftAdditions[added] = entry;
+                }
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (added < 0 && GUILayout.Button("還原位置"))

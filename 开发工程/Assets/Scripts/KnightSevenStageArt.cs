@@ -55,6 +55,27 @@ public partial class KnightLevel
         foreach (var mesh in root.GetComponentsInChildren<MeshRenderer>(true)) mesh.enabled = false;
     }
 
+    Sprite stageThreeTiledPlatform;
+
+    bool DrawSevenAddedPlatform(SevenRoom room, float left, float right, float top)
+    {
+        if (room.artStage != 3 || room.stageArt == null || !room.stageSprites.TryGetValue("platform", out var source)) return false;
+        if (stageThreeTiledPlatform == null)
+            stageThreeTiledPlatform = Sprite.Create(source.texture, source.rect, new Vector2(.5f, .5f),
+                source.pixelsPerUnit, 0, SpriteMeshType.FullRect, new Vector4(12, 0, 12, 0));
+        var renderer = new GameObject("新增平台 / 原有美術").AddComponent<SpriteRenderer>();
+        renderer.transform.SetParent(room.stageArt, false);
+        renderer.sprite = stageThreeTiledPlatform;
+        renderer.drawMode = SpriteDrawMode.Tiled;
+        renderer.tileMode = SpriteTileMode.Continuous;
+        float scale = source.pixelsPerUnit / SevenMapCatalog.StagePixelsPerUnit;
+        renderer.size = new Vector2((right - left) / scale, source.rect.height / source.pixelsPerUnit);
+        renderer.transform.position = new Vector3((left + right) * .5f, top - .22f, -1.45f);
+        renderer.transform.localScale = new Vector3(scale, .44f * source.pixelsPerUnit / source.rect.height, 1);
+        renderer.sortingOrder = SevenSurfaceOrder + 2;
+        return true;
+    }
+
     bool DrawSevenStageFloor(SevenRoom room, float left, float right, float top, bool main)
     {
         if (room.stageArt == null) return false;

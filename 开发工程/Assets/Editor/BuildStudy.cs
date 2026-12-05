@@ -163,6 +163,17 @@ public static class BuildStudy {
   trap.transform.position=new Vector3(51.3f,0,0);EditorUtility.SetDirty(trap);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();BuildCurrentPlayer();
  }
  public static void BuildExisting(){BuildCurrentPlayer();}
+ [MenuItem("白模工作台/构建网页试玩")]
+ public static void BuildWeb(){
+  if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL,BuildTarget.WebGL))
+   throw new System.InvalidOperationException("请先在 Unity Hub 安装 Web Build Support。");
+  var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
+   scenes=new[]{"Assets/Scenes/DodgeStudy.unity","Assets/Scenes/LowerPassage.unity"},
+   locationPathName="Build/Web",target=BuildTarget.WebGL,options=BuildOptions.None
+  });
+  if(report.summary.result!=BuildResult.Succeeded)
+   throw new System.InvalidOperationException("Web build failed: "+report.summary.result);
+ }
  public static void BuildWindows(){BuildCurrentPlayer(BuildTarget.StandaloneWindows64);}
  [MenuItem("白模工作台/构建试玩（保留现有场景）")]
  public static void BuildFromMenu(){

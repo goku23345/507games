@@ -154,7 +154,11 @@ public partial class KnightLevel
         if (room.key != null)
         {
             room.key.gameObject.SetActive(!sevenHasKey);
-            if (!sevenHasKey && room.keyGlint != null) room.keyGlint.sprite = SevenKeyGlintFrame;
+            if (!sevenHasKey && room.keyGlint != null)
+            {
+                room.keyGlint.sprite = SevenKeyGlintFrame;
+                if (room.keyHalo != null) room.keyHalo.color = new Color(1, 1, 1, .9f + .1f * Mathf.Sin(clock * 3.8f));
+            }
         }
         var tutorialParry = SevenTutorialParryTarget();
         foreach (var enemy in room.enemies)

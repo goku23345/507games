@@ -62,7 +62,7 @@ public partial class KnightLevel
     Material sevenTitleMotion;
     bool sevenTitleLoaded;
     float sevenTitleAge;
-    const float SevenBootBlack = .45f, SevenBootFade = .24f, SevenBootPageDuration = 2f;
+    const float SevenBootBlack = .45f, SevenBootFade = .24f, SevenBootPageDuration = 4f;
     int sevenBootPage;
     float sevenBootAge;
     bool SevenBootActive => sevenBootPage < 2;

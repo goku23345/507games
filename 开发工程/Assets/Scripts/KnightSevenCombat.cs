@@ -667,6 +667,7 @@ public partial class KnightLevel
     {
         public Transform visual;
         public float x, y, vx, remaining;
+        public int damage;
     }
 
     readonly List<SevenShot> sevenShots = new List<SevenShot>();
@@ -801,6 +802,11 @@ public partial class KnightLevel
             if (hp > 0) BeginSevenImpact(playerHurt: false);
         }
         if (e.hp != 0 || before == 0) return;
+        if (enemy.appearance == SevenEnemyAppearance.KeyReturn && !string.IsNullOrEmpty(enemy.mapId))
+        {
+            sevenReturnDefeated.Add(enemy.mapId);
+            sevenDirty = true;
+        }
         if (e.exitGuard) BeginR07Defeat(e);
         else
         {
@@ -926,7 +932,8 @@ public partial class KnightLevel
         float px = e.x + e.face * .55f, py = e.y + SevenShotHeight;
         visual.position = new Vector3(px, py, -1.85f);
         visual.gameObject.SetActive(true);
-        sevenShots.Add(new SevenShot { x = px, y = py, vx = e.face * SevenShotSpeed, remaining = 2.4f, visual = visual });
+        sevenShots.Add(new SevenShot { x = px, y = py, vx = e.face * SevenShotSpeed, remaining = 2.4f, visual = visual,
+            damage = e.mapDamage >= 0 ? e.mapDamage : tuning.enemyDamage });
         Debug.Log("SEVEN_RANGED_SHOT");
     }
 
@@ -949,7 +956,7 @@ public partial class KnightLevel
             bool hit = !blocked && PlayerBody().Overlaps(sweep);
             if (hit && inv <= 0 && !DodgeInvulnerable())
             {
-                ApplyPlayerDamage(tuning.enemyDamage, fromEnemy: true);
+                ApplyPlayerDamage(shot.damage, fromEnemy: true);
                 SevenMessage("被彈體命中。遠程彈體不能彈反。", SevenNotice.Warning);
                 Debug.Log("SEVEN_PROJECTILE_HIT");
             }

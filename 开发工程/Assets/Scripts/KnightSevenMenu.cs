@@ -180,7 +180,7 @@ public partial class KnightLevel
         bool bossAlive = bossRoom && SevenCurrent.enemies.Exists(enemy => enemy.foe.exitGuard && enemy.foe.hp > 0);
         if (sevenBossMusicState == SevenBossMusicState.Stopped)
         {
-            if (!bossAlive) return;
+            if (!bossAlive || !SevenMusicReady(sevenBossMusicIntro, sevenMusic)) return;
             sevenBossMusicState = SevenBossMusicState.Playing;
             sevenBossMusicGain = 1;
             ApplySevenMusicVolume();
@@ -196,6 +196,15 @@ public partial class KnightLevel
         }
     }
 
+    static bool SevenMusicReady(AudioSource intro, AudioSource loop)
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        return intro.clip.loadState == AudioDataLoadState.Loaded && loop.clip.loadState == AudioDataLoadState.Loaded;
+#else
+        return true;
+#endif
+    }
+
     static void ScheduleSevenMusic(AudioSource intro, AudioSource loop, float lead = SevenScheduledMusicLeadTime)
     {
         double start = AudioSettings.dspTime + lead;
@@ -207,7 +216,7 @@ public partial class KnightLevel
     void UpdateSevenStageMusic(bool shouldPlay, float fadeDuration, float dt)
     {
         if (sevenStageMusicIntro.clip == null || sevenStageMusic.clip == null) return;
-        if (shouldPlay && !sevenStageMusicScheduled)
+        if (shouldPlay && !sevenStageMusicScheduled && SevenMusicReady(sevenStageMusicIntro, sevenStageMusic))
         {
             sevenStageMusicScheduled = true;
             ApplySevenStageMusicVolume();

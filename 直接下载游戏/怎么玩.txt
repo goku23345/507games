@@ -1,5 +1,8 @@
-下载 v34 Windows 64 位试玩包：
-https://github.com/goku23345/507games/releases/download/v34-windows-x64/507games-v34-Windows-x64.zip
+浏览器直接游玩：
+https://0zj-1.github.io/under-the-mask-play/
+
+下载 Windows 64 位试玩包：
+https://github.com/goku23345/507games/releases/download/12.5-web.1/under.the.mask-12.5-updated.zip
 
 完整解压后双击 DodgeStudy.exe。在标题画面按任意键进入菜单，再选择开始游戏。
 无需安装 Unity。请保留同目录的数据文件夹和 DLL。

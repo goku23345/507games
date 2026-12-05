@@ -31,7 +31,33 @@ public sealed class SevenMapLayout : ScriptableObject
         public int stage;
         public string id;
         public SevenMapPrefab type;
+        public SevenEnemyAppearance appearance;
         public Vector2 position, size;
+    }
+
+    [Serializable]
+    public struct Instance
+    {
+        public int stage;
+        public string id;
+        public int health, damage, coinHeal, gelCount;
+        public float patrol, keyReach;
+        public bool ranged;
+        public Color tint;
+    }
+
+    [SerializeField] List<Instance> instances = new List<Instance>();
+    public bool TryInstance(int stage, string id, out Instance result)
+    {
+        if (instances != null)
+            foreach (var instance in instances)
+                if (instance.stage == stage && instance.id == id)
+                {
+                    result = instance;
+                    return true;
+                }
+        result = default;
+        return false;
     }
 
     [SerializeField] List<Placement> placements = new List<Placement>();

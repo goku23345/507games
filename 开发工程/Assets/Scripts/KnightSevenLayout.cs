@@ -44,7 +44,8 @@ public partial class KnightLevel
         public readonly List<SevenMapGel> gels = new List<SevenMapGel>();
         public GameObject root;
         public Transform key;
-        public SpriteRenderer keyGlint;
+        public float keyReach = 1.55f;
+        public SpriteRenderer keyGlint, keyHalo;
         public Transform doorVisual, doorLamp, exitGate, ramDoorPanel, arenaGate, entranceChain;
         public SpriteRenderer doorOpenArt;
         public Transform stageArt;
@@ -62,7 +63,10 @@ public partial class KnightLevel
     sealed class SevenEnemy
     {
         public Foe foe;
-        public float homeY;
+        public float homeY, behaviorRange;
+        public int customHealth;
+        public SevenEnemyAppearance appearance;
+        public string mapId;
         public bool ranged, shooting, rammer;
         public MobArt art;
         public SpriteRenderer sprite;
@@ -109,9 +113,10 @@ public partial class KnightLevel
         part.GetComponent<Renderer>().sharedMaterial.color = color;
     }
 
-    void BuildSevenFloor(SevenRoom room, float left, float right, float top, bool main = false)
+    void BuildSevenFloor(SevenRoom room, float left, float right, float top, bool main = false, bool addedPlatform = false)
     {
         room.floors.Add(new Platform(left, right, top));
+        if (addedPlatform && DrawSevenAddedPlatform(room, left, right, top)) return;
         if (DrawSevenStageFloor(room, left, right, top, main)) return;
         float middle = (left + right) * .5f;
         SevenBox(room, main ? "地面" : "單向平台", middle, top - .22f, 0, right - left, .44f, 2.4f,
@@ -138,11 +143,16 @@ public partial class KnightLevel
     }
 
     void AddSevenEnemy(SevenRoom room, float px, float py, float patrol, bool ranged, WhiteboxEncounter source = null,
-        bool rammer = false)
+        bool rammer = false, int customHealth = 0, int customDamage = -1, Color? tint = null,
+        SevenEnemyAppearance appearance = SevenEnemyAppearance.FirstVisit, string mapId = null)
     {
         R07View r07 = source == null ? null : new R07View(room.root.transform);
         Transform root = r07 != null ? r07.Root : new GameObject().transform;
-        var enemy = new SevenEnemy { homeY = py, ranged = ranged, rammer = rammer };
+        var enemy = new SevenEnemy
+        {
+            homeY = py, ranged = ranged, rammer = rammer, customHealth = customHealth,
+            behaviorRange = rammer && patrol > 0 ? patrol : 4.2f, appearance = appearance, mapId = mapId
+        };
         if (r07 == null)
         {
             root.SetParent(room.root.transform, false);
@@ -152,17 +162,34 @@ public partial class KnightLevel
             enemy.sprite.sortingLayerID = hero.sortingLayerID;
             enemy.sprite.sortingOrder = hero.sortingOrder - 1;
             enemy.sprite.sprite = enemy.art.idle[0];
+            enemy.sprite.color = tint ?? Color.white;
         }
         root.name = source != null ? "R-07" : rammer ? "衝撞怪" : ranged ? "遠程怪" : "近戰怪";
         var foe = new Foe
         {
-            x = px, home = px, y = py, left = px - patrol, right = px + patrol, exitGuard = source != null,
+            x = px, home = px, y = py, left = px - patrol, right = px + patrol, exitGuard = source != null, mapDamage = customDamage,
             root = root, anim = root.GetComponentInChildren<Animator>(), r07 = r07,
             warning = SevenBox(room, "攻擊預兆", px, py, -2.1f, 1, .1f, .08f, SevenGold)
         };
-        foe.hp = foe.maxHP = SevenEnemyMaxHealth(foe);
+        foe.hp = foe.maxHP = SevenEnemyMaxHealth(foe, customHealth);
         enemy.foe = foe;
         room.enemies.Add(enemy);
+    }
+
+    static SpriteRenderer CreateSevenKeyHalo(SpriteRenderer key)
+    {
+        var artwork = PickupArt.PotionHalo;
+        if (artwork == null) return null;
+        var ring = new GameObject("鑰匙霓虹光圈").AddComponent<SpriteRenderer>();
+        ring.transform.SetParent(key.transform, false);
+        ring.sprite = artwork;
+        ring.sortingLayerID = key.sortingLayerID;
+        ring.sortingOrder = key.sortingOrder - 1;
+        float diameter = key.sprite.rect.width / key.sprite.pixelsPerUnit * 1.05f;
+        float scale = diameter * artwork.pixelsPerUnit / artwork.rect.width;
+        ring.transform.localScale = new Vector3(scale, scale, 1);
+        ring.transform.localPosition = Vector3.down * (.08f * key.sprite.rect.height / key.sprite.pixelsPerUnit);
+        return ring;
     }
 
     void AddSevenCoins(int stage, SevenRoom room, params CoinSpot[] spots)
@@ -228,13 +255,17 @@ public partial class KnightLevel
         {
             if (entry.stage != stage || !SevenMapCatalog.ValidAddition(entry)) continue;
             var item = SevenMapCatalog.CreateAddition(entry);
-            BuildSevenMapItem(stage, room, item, ResolveSevenPosition(stage, item), true);
+            BuildSevenMapItem(stage, room, item, ResolveSevenPosition(stage, item), true, entry.appearance);
         }
     }
 
-    void BuildSevenMapItem(int stage, SevenRoom room, SevenMapItem item, SevenMapLayout.Placement place, bool added)
+    void BuildSevenMapItem(int stage, SevenRoom room, SevenMapItem item, SevenMapLayout.Placement place, bool added,
+        SevenEnemyAppearance appearance = SevenEnemyAppearance.FirstVisit)
     {
         var position = place.position;
+        SevenMapLayout.Instance instance = default;
+        bool customized = sevenMapLayout != null && sevenMapLayout.TryInstance(stage, item.Id, out instance);
+        Color? tint = customized ? instance.tint : (Color?)null;
         bool showOutskirtsModule = added || position != item.Position || place.size != item.Size;
         switch (item.Kind)
         {
@@ -259,7 +290,7 @@ public partial class KnightLevel
                     if (room.outskirtsArt != null)
                         BuildSevenOutskirtsFloor(room, item, position.x - half, position.x + half, position.y, showOutskirtsModule);
                     else
-                        BuildSevenFloor(room, position.x - half, position.x + half, position.y, item.Variant);
+                        BuildSevenFloor(room, position.x - half, position.x + half, position.y, item.Variant, added && stage == 3);
                     if (stage == 3 && item.Id == "firing-platform")
                         room.solidFloors.Add(new Rect(position.x - half, room.startY,
                             2f * half, position.y - room.startY));
@@ -269,11 +300,14 @@ public partial class KnightLevel
                 BuildSevenCover(room, position.x, position.y, place.size.x, place.size.y);
                 break;
             case SevenMapKind.Enemy:
-                AddSevenEnemy(room, position.x, position.y, item.Patrol, item.Variant,
-                    rammer: item.Id == SevenMapCatalog.RammerId);
+                bool rammer = item.Id == SevenMapCatalog.RammerId;
+                AddSevenEnemy(room, position.x, position.y, customized ? instance.patrol : item.Patrol,
+                    customized && !rammer ? instance.ranged : item.Variant, rammer: rammer,
+                    customHealth: customized ? instance.health : 0, customDamage: customized ? instance.damage : -1,
+                    tint: tint, appearance: appearance, mapId: added ? stage + "/" + item.Id : null);
                 break;
             case SevenMapKind.Coin:
-                AddWorldCoin(new CoinSpot(position.x, position.y, item.Variant), room.root.transform, stage, added ? item.Id : null);
+                AddWorldCoin(new CoinSpot(position.x, position.y, item.Variant), room.root.transform, stage, added ? item.Id : null, customized ? instance.coinHeal : 0, tint);
                 break;
             case SevenMapKind.Obstacle:
             case SevenMapKind.Wall:
@@ -284,7 +318,7 @@ public partial class KnightLevel
                 BuildSevenMapTrap(room, position, place.size);
                 break;
             case SevenMapKind.Gel:
-                BuildSevenMapGel(room, item.Id, position);
+                BuildSevenMapGel(room, item.Id, position, customized ? instance.gelCount : 1, tint);
                 break;
             case SevenMapKind.Tunnel:
                 var tunnel = new Rect(position.x - place.size.x * .5f, position.y, place.size.x, place.size.y);
@@ -308,6 +342,12 @@ public partial class KnightLevel
                     Vector2 size = frame.rect.size / pixelsPerUnit;
                     room.keyGlint = DrawSevenNaturalSprite(room, frame, position.x - size.x * .5f,
                         position.y + size.y * .5f, 4, pixelsPerUnit);
+                }
+                room.keyReach = customized ? Mathf.Max(.1f, instance.keyReach) : 1.55f;
+                if (room.keyGlint != null)
+                {
+                    room.keyGlint.color = tint ?? Color.white;
+                    room.keyHalo = CreateSevenKeyHalo(room.keyGlint);
                 }
                 room.key = room.keyGlint != null ? room.keyGlint.transform :
                     SevenBox(room, item.Label, position.x, position.y, -1.7f, item.Size.x, item.Size.y, .24f, SevenGold);

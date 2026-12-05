@@ -15,7 +15,7 @@ public partial class KnightLevel
         _ => "困難"
     };
 
-    int SevenEnemyMaxHealth(Foe enemy) => (enemy.exitGuard ? SevenBossMaxHealth : tuning.enemyHP) *
+    int SevenEnemyMaxHealth(Foe enemy, int customHealth = 0) => (customHealth > 0 ? customHealth : enemy.exitGuard ? SevenBossMaxHealth : tuning.enemyHP) *
         (sevenDifficulty == SevenDifficulty.Nightmare ? 2 : 1);
 
     const float SevenStep = .02f, SevenCutLength = 1.1f, SevenCutArrival = .36f;
@@ -108,11 +108,21 @@ public partial class KnightLevel
     }
 #endif
 
+    readonly System.Collections.Generic.HashSet<string> sevenReturnDefeated = new System.Collections.Generic.HashSet<string>();
+    void RestoreSevenReturnDefeated(string[] ids)
+    {
+        sevenReturnDefeated.Clear();
+        if (ids != null) sevenReturnDefeated.UnionWith(ids);
+    }
+
     void ResetSevenActors(SevenRoom room, bool cleared)
     {
+        bool returning = sevenHasKey && !sevenDoorOpen && sevenStage >= SevenReturnFirst && sevenStage <= SevenReturnLast;
         foreach (var enemy in room.enemies)
         {
-            bool inactive = cleared || enemy.rammer && sevenRamPending;
+            bool inactive = enemy.appearance == SevenEnemyAppearance.KeyReturn
+                ? !returning || sevenReturnDefeated.Contains(enemy.mapId)
+                : cleared || returning || enemy.rammer && sevenRamPending;
             ResetSevenActor(enemy, inactive);
         }
     }
@@ -122,7 +132,7 @@ public partial class KnightLevel
         var e = enemy.foe;
         e.x = e.home;
         e.y = enemy.homeY;
-        e.maxHP = SevenEnemyMaxHealth(e);
+        e.maxHP = SevenEnemyMaxHealth(e, enemy.customHealth);
         e.hp = inactive ? 0 : e.maxHP;
         enemy.health.Reset(e.hp);
         e.face = -1;
@@ -235,6 +245,7 @@ public partial class KnightLevel
         sevenCheckpoint = null;
         sevenGel = 1;
         sevenEvidence = sevenLessons = sevenWhiteboxSeen = sevenClearedRooms = 0;
+        sevenReturnDefeated.Clear();
         RestoreSevenMapPickups(null);
         RestoreSevenCoins(0);
         hp = tuning.playerHP;
@@ -279,6 +290,7 @@ public partial class KnightLevel
         sevenDoorOpen = inventory.door;
         sevenEvidence = inventory.evidence;
         sevenClearedRooms = inventory.clearedRooms;
+        RestoreSevenReturnDefeated(inventory.returnDefeated);
         sevenSaved = retry.saved;
         hp = tuning.playerHP;
         sevenCutTime = 0;
@@ -765,7 +777,7 @@ public partial class KnightLevel
     bool AtSevenArchiveDesk()
     {
         if (SevenCurrent.key == null) return false;
-        return NearSeven(SevenCurrent.key.position.x, SevenArchiveGroundY(), 1.55f);
+        return NearSeven(SevenCurrent.key.position.x, SevenArchiveGroundY(), SevenCurrent.keyReach);
     }
 
     bool CanPickUpSevenKey() => !sevenHasKey && AtSevenArchiveDesk();
@@ -780,6 +792,7 @@ public partial class KnightLevel
             if (CanPickUpSevenKey())
             {
                 sevenHasKey = true;
+                ResetSevenActors(SevenCurrent, (sevenClearedRooms & (1 << sevenStage)) != 0);
                 sevenBacktracking = true;
                 sevenDirectionCueTime = SevenDirectionCueDuration;
                 sevenEvidence |= SevenArchive;

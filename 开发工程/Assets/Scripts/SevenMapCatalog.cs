@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum SevenEnemyAppearance { FirstVisit, KeyReturn }
 public enum SevenMapKind { Floor, Cover, Enemy, Coin, Obstacle, Spikes, Gel, Portal, Wall, Tunnel, Lift, Stairs, Checkpoint, Key }
 public enum SevenMapPrefab { Floor, Cover, Obstacle, Spikes, Melee, Ranged, Coin, Gel, Wall, Tunnel, Lift, StairsRight, StairsLeft, Checkpoint }
 
@@ -47,6 +48,10 @@ public sealed class SevenMapStage
 
 public static class SevenMapCatalog
 {
+    public const float SpikePitch = .575f;
+    public static int SpikeCount(float width) => Mathf.Clamp(Mathf.RoundToInt(width / SpikePitch), 1, 64);
+    public static float SpikeWidth(int count) => Mathf.Clamp(count, 1, 64) * SpikePitch;
+
     public const int StageCount = 6;
     public const string MainScenePath = "Assets/Scenes/DodgeStudy.unity";
     public const string LowerScenePath = "Assets/Scenes/LowerPassage.unity";
@@ -254,7 +259,7 @@ public static class SevenMapCatalog
             SevenMapPrefab.Floor => (SevenMapKind.Floor, "地板", new Vector2(4, .44f)),
             SevenMapPrefab.Cover => (SevenMapKind.Cover, "擋彈掩體", new Vector2(1, 1.35f)),
             SevenMapPrefab.Obstacle => (SevenMapKind.Obstacle, "實體障礙", new Vector2(1.25f, 1.15f)),
-            SevenMapPrefab.Spikes => (SevenMapKind.Spikes, "伸縮地刺", new Vector2(1.5f, .65f)),
+            SevenMapPrefab.Spikes => (SevenMapKind.Spikes, "伸縮地刺", new Vector2(SpikeWidth(3), .65f)),
             SevenMapPrefab.Melee => (SevenMapKind.Enemy, "近戰敵人", new Vector2(.8f, 2.1f)),
             SevenMapPrefab.Ranged => (SevenMapKind.Enemy, "遠程敵人", new Vector2(.8f, 2.1f)),
             SevenMapPrefab.Coin => (SevenMapKind.Coin, "金幣", Vector2.one * .36f),

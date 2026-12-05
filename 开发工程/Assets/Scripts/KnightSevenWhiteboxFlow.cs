@@ -246,7 +246,7 @@ public partial class KnightLevel
         switch (e.state)
         {
             case 0:
-                if (x >= SevenCurrent.portalX - (SevenMapCatalog.RamDoorX - SevenMapCatalog.RamBaitX) || x < e.x - 1.25f && x >= e.x - 4.2f)
+                if (x >= SevenCurrent.portalX - (SevenMapCatalog.RamDoorX - SevenMapCatalog.RamBaitX) || x < e.x - 1.25f && x >= e.x - enemy.behaviorRange)
                 {
                     e.face = x >= e.x ? 1 : -1;
                     e.state = 1;
@@ -268,7 +268,7 @@ public partial class KnightLevel
                 if (!e.ramHit && inv <= 0 && sweep.Overlaps(PlayerBody()) && !EvadeContact())
                 {
                     e.ramHit = true;
-                    ApplyPlayerDamage(tuning.ramDamage, fromEnemy: true);
+                    ApplyPlayerDamage(e.mapDamage >= 0 ? e.mapDamage : tuning.ramDamage, fromEnemy: true);
                 }
                 if (e.face > 0 && sweep.xMax >= SevenCurrent.ramDoorBounds.xMin)
                 {

@@ -16,7 +16,7 @@ public partial class KnightLevel
         public SevenDifficulty difficulty;
         public bool key, door, keyReturn;
         public int clearedRooms, whiteboxSeen;
-        public string[] mapPickups;
+        public string[] mapPickups, returnDefeated;
         public string mapPoint;
         public long savedAt;
     }
@@ -98,6 +98,7 @@ public partial class KnightLevel
             clearedRooms = sevenClearedRooms, whiteboxSeen = sevenWhiteboxSeen,
             evidence = sevenEvidence, lessons = sevenLessons, coinMask = sevenCoinMask,
             mapPickups = new System.Collections.Generic.List<string>(sevenMapPickups).ToArray(),
+            returnDefeated = new System.Collections.Generic.List<string>(sevenReturnDefeated).ToArray(),
             savedAt = DateTime.UtcNow.Ticks
         };
 
@@ -206,6 +207,7 @@ public partial class KnightLevel
         RestoreSevenMapPickups(snapshot.mapPickups);
         RestoreSevenCoins(snapshot.coinMask);
         sevenClearedRooms = snapshot.clearedRooms;
+        RestoreSevenReturnDefeated(snapshot.returnDefeated);
         if (snapshot.key) sevenClearedRooms |= (1 << 2) | (1 << 3) | (1 << 4);
         sevenWhiteboxSeen = snapshot.whiteboxSeen;
         sevenHasKey = snapshot.key;
