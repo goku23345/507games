@@ -17,7 +17,7 @@ public partial class KnightLevel
         room.stageArt.SetParent(room.root.transform, false);
         room.stageSprites = sprites.ToDictionary(sprite => sprite.name);
         room.artStage = stage;
-        DrawSevenStagePixels(room, "background", 0, 0, -120);
+        FitSevenLamps(room, DrawSevenStagePixels(room, "background", 0, 0, -120), stage);
         DrawSevenStagePixels(room, "ground", 0, SevenMapCatalog.StageGroundPixel(stage), SevenSurfaceOrder);
         if (stage == 3) DrawSevenStagePixels(room, "terrain", 0, 0, SevenSurfaceOrder + 1);
     }
@@ -47,6 +47,21 @@ public partial class KnightLevel
         renderer.transform.localScale = new Vector3(scale, scale, 1);
         renderer.sprite = sprite;
         renderer.sortingOrder = order;
+        // D1 has its own hinged panel material. Only light the non-interactive scenery.
+        if (room.sceneryMaterial != null && !sprite.name.StartsWith("d1-"))
+        {
+            renderer.sharedMaterial = room.sceneryMaterial;
+            // These two fixtures are painted into the doorway sprites. Keep the
+            // separate access indicator legible even when the tube is off.
+            if (sprite.name == "entrance" || sprite.name == "exit-recess")
+            {
+                var properties = new MaterialPropertyBlock();
+                properties.SetVector("_DoorTube", sprite.name == "entrance"
+                    ? new Vector4(76, 78, 26, 4) : new Vector4(129, 31, 35, 1));
+                renderer.SetPropertyBlock(properties);
+                room.lamps.Add(new SevenLamp(room, -1) { tube = renderer, properties = properties });
+            }
+        }
         return renderer;
     }
 
@@ -73,6 +88,7 @@ public partial class KnightLevel
         renderer.transform.position = new Vector3((left + right) * .5f, top - .22f, -1.45f);
         renderer.transform.localScale = new Vector3(scale, .44f * source.pixelsPerUnit / source.rect.height, 1);
         renderer.sortingOrder = SevenSurfaceOrder + 2;
+        if (room.sceneryMaterial != null) renderer.sharedMaterial = room.sceneryMaterial;
         return true;
     }
 
@@ -107,16 +123,41 @@ public partial class KnightLevel
             top, SevenSceneryOrder, propScale);
     }
 
+    // Pixel edges measured from the top left of a prop. Only landing reads these
+    // surfaces, so the stacks never become walls or change projectile cover.
+    static void AddSevenPropTop(SevenRoom room, SpriteRenderer art, int left, int right, int row)
+    {
+        if (art == null) return;
+        float ppu = SevenMapCatalog.StageArtPixelsPerUnit(room.artStage);
+        Vector2 origin = (Vector2)art.transform.position + Vector2.Scale(art.sprite.rect.size, new Vector2(-.5f, .5f)) / ppu;
+        room.floors.Add(new Platform(origin.x + left / ppu, origin.x + right / ppu, origin.y - row / ppu));
+    }
+
     void DressSevenStageProps(SevenRoom room)
     {
         switch (room.artStage)
         {
             case 2:
-                DrawSevenStagePixels(room, "crate-stack-a", 768, 416);
-                DrawSevenStagePixels(room, "crate-stack-b", 1469, 452);
+                var stackA = DrawSevenStagePixels(room, "crate-stack-a", 768, 416);
+                AddSevenPropTop(room, stackA, 0, 171, 85);
+                AddSevenPropTop(room, stackA, 171, 252, 126);
+                AddSevenPropTop(room, stackA, 37, 147, 1);
+                var stackB = DrawSevenStagePixels(room, "crate-stack-b", 1469, 452);
+                AddSevenPropTop(room, stackB, 0, 238, 65);
+                AddSevenPropTop(room, stackB, 136, 217, 1);
                 break;
             case 4:
-                DrawSevenStagePixels(room, "cargo-and-crane", 0, 0);
+                var cargo = DrawSevenStagePixels(room, "cargo-and-crane", 0, 0);
+                AddSevenPropTop(room, cargo, 145, 393, 482);
+                AddSevenPropTop(room, cargo, 208, 329, 381);
+                AddSevenPropTop(room, cargo, 879, 1197, 482);
+                AddSevenPropTop(room, cargo, 977, 1097, 381);
+                // The shelf itself is reachable from the ground, then the boxes on it.
+                AddSevenPropTop(room, cargo, 1481, 1657, 483);
+                AddSevenPropTop(room, cargo, 1492, 1640, 444);
+                AddSevenPropTop(room, cargo, 1500, 1533, 420);
+                AddSevenPropTop(room, cargo, 1536, 1593, 396);
+                AddSevenPropTop(room, cargo, 1593, 1637, 414);
                 break;
             case 5:
                 DrawSevenOfficeProp(room, "cabinet", 548, 299);
@@ -225,6 +266,13 @@ public partial class KnightLevel
         room.doorVisual = closed.transform;
         room.doorOpenArt = DrawSevenStagePixels(room, "d1-open", 344 + shiftX, 416 + shiftY, SevenMechanismOrder - 1);
         DrawSevenStagePixels(room, "d1-sign", 419 + shiftX, 358 + shiftY);
+        var hinges = Resources.Load<Shader>("StageArt/D1Hinges");
+        if (hinges != null && hinges.isSupported && room.doorOpenArt != null)
+        {
+            sevenDoorHinges = new Material(hinges) { hideFlags = HideFlags.HideAndDontSave };
+            sevenDoorHinges.SetTexture("_OpenTex", room.doorOpenArt.sprite.texture);
+            closed.sharedMaterial = sevenDoorHinges;
+        }
         return true;
     }
 

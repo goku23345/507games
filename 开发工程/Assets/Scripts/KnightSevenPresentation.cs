@@ -7,6 +7,8 @@ public partial class KnightLevel
     const float SevenBossCameraEdgeMargin = 1.8f;
     const float SevenHeroFeetRenderOffset = .06f;
     Vector2 sevenCameraCenter, sevenCameraVelocity;
+    // Offset from the player-follow camera in x, y and orthographic size.
+    Vector3 sevenEncounterOffset, sevenEncounterVelocity;
     float SevenCameraFollowZoom => sevenStage == 7 ? 7.4f : 4.75f;
     float SevenCameraZoom => sevenStage == 7 ? SevenCameraFollowZoom : 7.085f;
     float SevenCameraHeight => sevenStage == 7 ? 3.9f : 2.25f;
@@ -63,6 +65,7 @@ public partial class KnightLevel
         sevenCameraCenter = new Vector2(Mathf.Clamp(focus, range.x, range.y),
             ClampSevenCameraY(y + Mathf.Min(SevenCameraHeight, zoom * .55f), zoom));
         sevenCameraVelocity = Vector2.zero;
+        sevenEncounterOffset = sevenEncounterVelocity = Vector3.zero;
     }
 
     void FollowSevenCamera(float playerX, float playerY, float dt)
@@ -88,6 +91,14 @@ public partial class KnightLevel
         float verticalSmoothing = sevenStage == 7 && followDown ? SevenBossCameraDropSmoothing : SevenCameraSmoothTime;
         sevenCameraCenter.y = FollowSevenCameraAxis(sevenCameraCenter.y, focusY, halfHeight, dt,
             ref sevenCameraVelocity.y, verticalSmoothing);
+        if (sevenStage == 2)
+        {
+            float cx = sevenCameraCenter.x, cy = sevenCameraCenter.y, size = zoom;
+            FrameSevenEncounter(playerX, playerY, ref cx, ref cy, ref size);
+            var target = new Vector3(cx - sevenCameraCenter.x, cy - sevenCameraCenter.y, size - zoom);
+            sevenEncounterOffset = Vector3.SmoothDamp(sevenEncounterOffset, target, ref sevenEncounterVelocity,
+                SevenCameraSmoothTime, 10f, dt);
+        }
     }
 
     static float FollowSevenCameraAxis(float center, float focus, float halfZone, float dt, ref float velocity,
@@ -107,20 +118,26 @@ public partial class KnightLevel
     {
         bool bossFight = sevenStage == 7 && bossEngaged;
         if (sevenStage != 2 && !bossFight) return;
-        Foe opponent = null;
+        float left = playerX - .85f, right = playerX + .85f;
+        float bottom = playerY, top = playerY + 2.5f;
+        float mobReach = zoom * cam.aspect + 2f;
+        bool hasOpponent = false;
         foreach (var enemy in SevenCurrent.enemies)
         {
             Foe foe = enemy.foe;
-            if (foe.hp <= 0 || (bossFight && !foe.exitGuard)) continue;
-            if (opponent == null || Mathf.Abs(foe.x - playerX) < Mathf.Abs(opponent.x - playerX)) opponent = foe;
+            if (foe.hp <= 0) continue;
+            if (bossFight ? !foe.exitGuard : Mathf.Abs(foe.x - playerX) > mobReach) continue;
+            float halfWidth = foe.exitGuard ? 1.28f : .75f;
+            left = Mathf.Min(left, foe.x - halfWidth);
+            right = Mathf.Max(right, foe.x + halfWidth);
+            bottom = Mathf.Min(bottom, foe.y);
+            top = Mathf.Max(top, foe.y + (foe.exitGuard ? 3.3f : 2.8f));
+            hasOpponent = true;
         }
-        if (opponent == null) return;
-
-        float opponentHalfWidth = opponent.exitGuard ? 1.28f : .75f;
-        float left = Mathf.Min(playerX - .85f, opponent.x - opponentHalfWidth) - .48f;
-        float right = Mathf.Max(playerX + .85f, opponent.x + opponentHalfWidth) + .48f;
-        float bottom = Mathf.Min(playerY, opponent.y) - .25f;
-        float top = Mathf.Max(playerY + 2.5f, opponent.y + (opponent.exitGuard ? 3.3f : 2.8f));
+        if (!hasOpponent) return;
+        left -= .48f;
+        right += .48f;
+        bottom -= .25f;
         const float belowCenter = .82f, aboveCenter = .76f;
         float requiredZoom = Mathf.Max((right - left) / (2 * cam.aspect), (top - bottom) / (belowCenter + aboveCenter));
         Vector2 range = SevenCameraCenterRange(Mathf.Max(zoom, requiredZoom), out zoom);
@@ -129,7 +146,8 @@ public partial class KnightLevel
         // Keep the usual follow position whenever both fighters fit inside the frame.
         float leftCenter = Mathf.Clamp(right - halfView, range.x, range.y);
         float rightCenter = Mathf.Clamp(left + halfView, range.x, range.y);
-        cameraX = Mathf.Clamp(cameraX, leftCenter, Mathf.Max(leftCenter, rightCenter));
+        cameraX = leftCenter <= rightCenter ? Mathf.Clamp(cameraX, leftCenter, rightCenter) :
+            (leftCenter + rightCenter) * .5f;
         float lowCenter = top - zoom * aboveCenter;
         float highCenter = bottom + zoom * belowCenter;
         cameraY = lowCenter <= highCenter ? Mathf.Clamp(cameraY, lowCenter, highCenter) : (lowCenter + highCenter) * .5f;
@@ -139,6 +157,7 @@ public partial class KnightLevel
     {
         var room = SevenCurrent;
         float motionRate = sevenHitStop > 0 || SevenPromptOpen ? 0 : SevenParryWorldRate;
+        PresentSevenLamps(room);
         PresentSevenHero(motionRate);
         if (room.exitGate != null) SevenColor(room.exitGate, SevenExitOpen() ? SevenReady : SevenFrameColor);
         foreach (var trap in room.traps)
@@ -151,23 +170,23 @@ public partial class KnightLevel
             float pulse = .88f + .12f * Mathf.Sin(clock * Mathf.PI);
             gel.halo.color = new Color(1, 1, 1, pulse);
         }
-        if (room.key != null)
-        {
-            room.key.gameObject.SetActive(!sevenHasKey);
-            if (!sevenHasKey && room.keyGlint != null)
-            {
-                room.keyGlint.sprite = SevenKeyGlintFrame;
-                if (room.keyHalo != null) room.keyHalo.color = new Color(1, 1, 1, .9f + .1f * Mathf.Sin(clock * 3.8f));
-            }
-        }
-        var tutorialParry = SevenTutorialParryTarget();
         foreach (var enemy in room.enemies)
         {
             var e = enemy.foe;
             if (e.exitGuard) { PresentR07(e); continue; }
             PresentSevenMob(enemy);
-            e.warning.gameObject.SetActive(e.hp > 0 && (e.state == 1 || e.state == 2));
-            if (e.hp <= 0 || e.state != 1 && e.state != 2) continue;
+            float tellRemaining = e.hp > 0 && e.state == 1 ? SevenEnemyWindup(enemy) - e.t : -1;
+            Vector2 tellAnchor = enemy.shooting ? new Vector2(SevenShotOffset, SevenShotHeight) :
+                enemy.rammer ? new Vector2(.38f, 1.35f) : new Vector2(.55f, 1.18f);
+            tellAnchor.x *= e.face;
+            bool unblockable = enemy.shooting || enemy.rammer;
+            Color signal = unblockable ? EnemyAttackTell.Magenta : Color.white;
+            EnemyAttackTell.Show(enemy.attackTell, tellRemaining, .32f, tellAnchor, enemy.rammer ? .83f : .68f, signal);
+            EnemyAttackTell.Outline(enemy.attackOutline, enemy.sprite, unblockable && e.hp > 0 &&
+                (e.state == 1 || enemy.rammer && e.state == 2));
+            e.warning.gameObject.SetActive(e.hp > 0 && (e.state == 1 || e.state == 2 && !enemy.shooting));
+            if (!e.warning.gameObject.activeSelf) continue;
+            e.warning.localRotation = Quaternion.identity;
             Rect area = EnemyAttack(e);
             if (enemy.rammer)
             {
@@ -177,16 +196,17 @@ public partial class KnightLevel
             }
             else if (enemy.shooting)
             {
-                float end = e.x + e.face * 4.8f;
-                area = new Rect(Mathf.Min(e.x, end), e.y + SevenShotHeight - .08f, 4.8f, .16f);
+                Vector2 origin = SevenThrowOrigin(e);
+                Vector2 direction = SevenThrowDirection(e);
+                float length = Mathf.Min(4.8f, Vector2.Distance(origin, PlayerBody().center));
+                Vector2 center = origin + direction * (length * .5f);
+                area = new Rect(center.x - length * .5f, center.y - .08f, length, .16f);
+                e.warning.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
             }
             else area = new Rect(area.x, e.y + .06f, area.width, .13f);
             e.warning.position = new Vector3(area.center.x, area.center.y, -.3f);
             e.warning.localScale = new Vector3(area.width, area.height, .12f);
-            bool parryCue = tutorialParry == e || e.state == 1 && sevenStage == 6 &&
-                !enemy.shooting && e.t > tuning.enemyWindup - .16f;
-            SevenColor(e.warning, enemy.shooting ? SevenPurple : parryCue ? Color.white :
-                e.state == 2 ? new Color(1, .17f, .1f) : SevenGold);
+            SevenColor(e.warning, !unblockable && e.state == 1 && !enemy.attackTell.enabled ? SevenGold : signal);
         }
         if (sevenStage == 7)
         {
@@ -226,10 +246,17 @@ public partial class KnightLevel
         PresentSevenSlashEffect(px, py);
         PresentSevenHealEffects(px, py);
         if (!sevenTesting && !paused && !SevenOutskirtsControlLocked && !SevenWhiteboxInputLocked && sevenCutTime == 0 && sevenHitStop == 0 && hp > 0)
-            FollowSevenCamera(px, py, Time.unscaledDeltaTime * SevenParryWorldRate);
+            FollowSevenCamera(px, py, Mathf.Min(Time.unscaledDeltaTime, .05f) * SevenParryWorldRate);
         float cameraX = sevenCameraCenter.x;
         float cameraY = sevenCameraCenter.y;
         float zoom = SevenCameraZoom;
+        if (sevenStage == 2)
+        {
+            SevenCameraCenterRange(zoom, out float normalZoom);
+            cameraX += sevenEncounterOffset.x;
+            cameraY += sevenEncounterOffset.y;
+            zoom = normalZoom + sevenEncounterOffset.z;
+        }
         if (SevenOutskirtsIntroPlaying)
         {
             Vector2 focus = SevenOutskirtsIntroCamera();
@@ -286,7 +313,7 @@ public partial class KnightLevel
             }
             zoom = Mathf.Lerp(Mathf.Lerp(entranceZoom, 3.35f, push), zoom, settle);
         }
-        else if (sevenCutTime == 0 && hp > 0) FrameSevenEncounter(px, py, ref cameraX, ref cameraY, ref zoom);
+        else if (sevenStage == 7 && sevenCutTime == 0 && hp > 0) FrameSevenEncounter(px, py, ref cameraX, ref cameraY, ref zoom);
         if (sevenStage == 7 && bossEngaged)
         {
             var boss = SevenCurrent.enemies[0].foe;
@@ -301,33 +328,47 @@ public partial class KnightLevel
         cameraX = Mathf.Clamp(cameraX, range.x, range.y);
         cameraY = ClampSevenCameraY(cameraY, fittedZoom);
         cam.transform.position = new Vector3(cameraX, cameraY, -10);
-        cam.backgroundColor = sevenStage >= 6 ? new Color(.095f, .10f, .17f) : new Color(.085f, .125f, .17f);
+        cam.backgroundColor = sevenStage == 1 ? new Color(.085f, .125f, .17f) : new Color(.026f, .033f, .073f);
         if (sevenStage == 1) PresentSevenOutskirtsBackdrop(cameraX, cameraY, fittedZoom * cam.aspect);
+        PresentSevenBlade(SevenCurrent);
+        PresentSevenGlow(SevenCurrent);
+    }
+
+    string SevenMission()
+    {
+        if (sevenStage > 5 || sevenComplete) return null;
+        if (sevenDoorOpen) return SevenUndergroundDoorOpening ? "D1 驗證通過" : "進入地下通道";
+        if (sevenHasIdCard) return sevenStage == 2 ? "在 D1 刷員工 ID 卡" : "帶 ID 卡返回地下室 D1";
+        if (sevenStage == 5) return "調查值班室的投影";
+        return (sevenWhiteboxSeen & SevenDoorInspected) != 0 ? "尋找員工 ID 卡" : "調查黑影的動向";
     }
 
     string SevenHint()
     {
         string move = sevenControllerCues ? "左搖桿" : "A／D";
         string crouch = SevenGameKey("S"), jump = SevenGameKey("Space"), dodge = SevenGameKey("Shift");
-        string parry = SevenGameKey("K");
-        if (sevenHasKey && AtSevenUndergroundDoor())
-            return "前往地下通道";
-        if (sevenHasKey && SevenLeftPortalOpen)
-            return "持有地下室鑰匙 · 穿過左側傳送門，返回 D1";
+        if (sevenHasIdCard && AtD1Control())
+        {
+            if (SevenUndergroundDoorOpening) return "地下門開啟中";
+            return sevenDoorOpen ? $"按 {SevenGameKey("W")} 進入地下通道" : $"按 {SevenGameKey("F")} 刷卡開門";
+        }
+        if (sevenHasIdCard && SevenLeftPortalOpen)
+            return "穿過左側傳送門，沿原路折返";
         switch (sevenStage)
         {
             case 1: return SevenOutskirtsHint(move, jump, dodge, crouch);
             case 2:
                 if (sevenComplete) return "Demo 完成 · 已回到地下門旁";
-                if (sevenHasKey) return "帶著鑰匙往左，前往地下室 D1";
-                return SevenClear() ? "搬運區已清場。走進右側傳送門。" : $"D1 暫時上鎖。向右擊敗近戰怪，留意 {parry} 招架提示。";
-            case 3: return SevenClear() ? "右往搬運區 2，或從左側折返。" :
-                $"跨過兩段地刺。用掩體或 {dodge} 避開彈體，跳上低台接近射手。";
+                if (sevenDoorOpen) return "走到 D1 門口進入地下通道";
+                if (sevenHasIdCard) return x > SevenCurrent.doorPosition.x ? "往左走到 D1 門禁" : "往右走到 D1 門禁";
+                if ((sevenWhiteboxSeen & SevenDoorInspected) != 0) return "往右，前往 D2 後方的值班室";
+                return AtD1Control() ? $"按 {SevenGameKey("F")} 檢查門禁" : "到 D1 檢查門禁";
+            case 3: return SevenClear() ? "往右前往搬運區 2 的 D2 門" : $"跳過地刺，按 {dodge} 閃避彈體";
             case 4:
                 if (sevenRamPending) return "向右查看 D2 破損門。";
                 if (AtSevenRammerReset()) return $"按 {SevenGameKey("F")} 重試引撞";
-                return SevenExitOpen() ? "D2 已破。向右進入值班室。" : "站在怪物與 D2 中間的橙線，引牠朝門衝撞。";
-            case 5: return $"走到桌旁按 {SevenGameKey("F")} 查看文件。左門可折返。";
+                return SevenExitOpen() ? "D2 已破。向右進入值班室。" : "站在橙線上，引怪撞開 D2";
+            case 5: return AtSevenArchiveDesk() ? $"按 {SevenGameKey("F")} 播放實驗紀錄" : "靠近桌上閃爍的藍色虛影";
             case 6:
                 if (!SevenClear()) return "清理三隻敵人，開啟升降台通路。";
                 if (x < sevenLiftExitX) return "搭乘升降台。到頂後向右跳到安全平台。";
@@ -359,6 +400,11 @@ public partial class KnightLevel
             DrawSevenDeath();
             return;
         }
+        if (started && sevenScreen == SevenScreen.Play && sevenBriefing == SevenBriefing.Archive)
+        {
+            if (Event.current.type == EventType.Repaint) DrawSevenArchive(SevenGameKey("F"));
+            return;
+        }
         if (started)
         {
             if (sevenScreen == SevenScreen.Play && sevenCutTime == 0) DrawSevenParryFeedback();
@@ -372,13 +418,11 @@ public partial class KnightLevel
         var room = SevenCurrent;
         if (started)
         {
+            sevenEnemyBars.Clear();
             foreach (var enemy in room.enemies)
             {
                 var e = enemy.foe;
-                if (e.hp > 0 && (!e.exitGuard || bossEngaged))
-                    SevenWorldText(e.x, e.y + 2.65f, e.exitGuard ? "R-07" : enemy.ranged ? "遠程" : enemy.rammer ? "衝撞" : "近戰",
-                        e.exitGuard ? SevenGold : enemy.ranged ? SevenPurple : Color.white);
-                if (!e.exitGuard) DrawSevenEnemyHealth(enemy);
+                DrawSevenEnemyHealth(enemy);
                 if (showHitboxes && e.hp > 0)
                 {
                     if (e.exitGuard) DrawR07Debug(e);
@@ -397,16 +441,22 @@ public partial class KnightLevel
                 DrawCombatRect(PlayerBody(), Color.cyan);
                 RectInt[] slashBoxes = ActiveSevenSlashBoxes();
                 if (slashBoxes != null)
+                {
+                    DrawCombatRect(SevenCloseStrike(SevenSlashAt(x, y)), Color.red);
                     foreach (RectInt box in slashBoxes) DrawCombatRect(SevenSlashWorldBox(box), Color.red);
+                }
                 else if (SevenSlashHasHitbox)
                     DrawCombatRect(PlayerAttack(), Color.red);
                 foreach (var effect in sevenSlashEffects)
                     if (effect.IsContinuingActive)
+                    {
+                        DrawCombatRect(SevenCloseStrike(effect.placement), Color.red);
                         foreach (RectInt box in effect.timing.HitBoxes(effect.age))
                             DrawCombatRect(SlashWorldBox(box, effect.timing, effect.placement), Color.red);
+                    }
                 foreach (var shot in sevenShots)
-                    DrawCombatRect(new Rect(shot.x - SevenShotRadius, shot.y - SevenShotRadius,
-                        SevenShotRadius * 2, SevenShotRadius * 2), SevenPurple);
+                    DrawCombatRect(new Rect(shot.position.x - SevenShotRadius, shot.position.y - SevenShotRadius,
+                        SevenShotRadius * 2, SevenShotRadius * 2), EnemyAttackTell.Magenta);
             }
         }
         if (sevenCutTime > 0)
@@ -544,14 +594,10 @@ public partial class KnightLevel
             var top = new Vector3(point.position.x, point.position.y + (point.lamp == null ? SevenMapCatalog.CheckpointHeight : 1.45f), -1.35f);
             DrawSevenWorldPrompt(top, point.promptPower, saved ? "已存檔" : "存檔", saved ? "SAVED" : SevenGameKey("F"));
         }
-        if (sevenKeyPromptPower > 0 && room.key != null)
-        {
-            Vector3 top = room.key.position + Vector3.up * (SevenMapCatalog.KeyFrameSize.y * .5f + .2f);
-            DrawSevenWorldPrompt(top, sevenKeyPromptPower, sevenHasKey ? "重讀文件" : "查看桌面", SevenGameKey("F"));
-        }
+        if (room.recorder != null) DrawRecorderBeacon(room.recorder.position);
         if (sevenDoorPromptPower > 0)
         {
-            float doorHeight = room.doorOpenArt == null ? SevenUndergroundDoorHeight : 5f;
+            float doorHeight = room.doorOpenArt == null ? SevenUndergroundDoorHeight : 5.24f;
             var top = new Vector3(room.doorPosition.x, room.doorPosition.y + doorHeight, -1.7f);
             var (label, binding) = SevenUndergroundDoorPrompt();
             DrawSevenWorldPrompt(top, sevenDoorPromptPower, label, SevenGameKey(binding),
@@ -560,7 +606,7 @@ public partial class KnightLevel
         if (AtSevenRammerReset())
             DrawSevenWorldPrompt(new Vector3(room.ramDoorBounds.center.x, room.ramDoorBounds.yMax + .45f, -.7f), 1,
                 "重試引撞", SevenGameKey("F"));
-        if (sevenStage == 2 && Mathf.Abs(x - room.doorPosition.x) < 10)
+        if (sevenStage == 2 && room.doorOpenArt == null && Mathf.Abs(x - room.doorPosition.x) < 10)
             SevenWorldText(room.doorPosition.x, room.doorPosition.y + 3.38f, "D1 地下室", SevenGold);
     }
 
@@ -568,8 +614,8 @@ public partial class KnightLevel
     {
         if (SevenUndergroundDoorOpening) return ("開門中", null);
         if (SevenUndergroundDoorReady) return ("進入地下通道", "W");
-        if (sevenHasKey) return ("解鎖地下門", "F");
-        return ("檢查地下門", "F");
+        if (sevenHasIdCard) return ("刷卡開門", "F");
+        return ("檢查門禁", "F");
     }
 
     void DrawSevenWorldPrompt(Vector3 objectTop, float power, string label, string secondary, bool displaySecondary = true,

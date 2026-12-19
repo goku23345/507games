@@ -5,20 +5,12 @@ public partial class KnightLevel
 {
     static readonly Rect NeonMenuBox = new Rect(349, 77, 582, 558);
     static readonly string[] SevenEvidenceCategories = { "歷史檔案", "現場影像", "活性樣本" };
-    static readonly string[] SevenEvidenceTitles = { "回收體處置紀錄", "何晉的救援影像", "R-07 活性樣本" };
+    static readonly string[] SevenEvidenceTitles = { "蘇岑的實驗紀錄", "何晉的救援影像", "R-07 活性樣本" };
+    const string SevenArchiveSource = "舊處理站 · 實驗紀錄匣   /   R-07";
+    const string SevenArchiveSubtitle = "實驗記錄員　蘇岑　／　投影受損";
     static readonly string[][] SevenEvidencePages =
     {
-        new[]
-        {
-            "明曜能源 · 舊處理站\nFILE / R-07 · 機密\nReclaimer Disposal Log — Containment Wing",
-            "□▲/◆☆, 06:40 — Clear 處理完成\n主供能結構已破壞；觀測期間未檢出任何能源輸出。",
-            "核准轉運，連同感染殘骸一併棄置於舊處理站下層倉庫。\n確認失活，無須覆檢。",
-            "□▲/◆☆, 12:00 — Clear 清理完成\nA 組清理完畢。異常已排除，無後續。\n附近感染體殘骸接連消失，原因待查。",
-            "□▲/◆☆, 15:28 — Anomaly 異常\nB 區回報：觀測到緩慢拖行與捕食跡象。\n休眠回收組織正從殘骸緩慢取能，所得僅夠維生。",
-            "□▲/◆☆, 18:23 — Re-contain 重新收容\n回到 A 層。實驗室事故進行中，異常擴大。\n清理作業全面暫停，優先事項更改為重新收容。",
-            "仍具活性。\n血液攜帶人工培養回收微結構——\n避免傷口接觸。",
-            "判讀：那份紀錄判錯了。R-07 仍然活著。\n\nMINGYAO"
-        },
+        BuildRecorderEvidence(),
         new[] { "救援現場記錄\n\n何晉在救援時保存現場影像。戰後的活動跡象與離線紀錄所載的最後一次檢測結果不同。" },
         new[] { "回收組織樣本\n\n何晉保存了這份回收組織。樣本仍可觀察到活性，不能用舊紀錄中的一次無輸出結果推定它已失活。" }
     };
@@ -139,13 +131,7 @@ public partial class KnightLevel
         for (int row = 0; row < SevenMainOptionLabels.Length; row++)
         {
             if (!DrawSevenMainOption(row, time, interactive)) continue;
-            switch (row)
-            {
-                case 0: SetSevenDifficultyPicker(true); break;
-                case 1: OpenSevenSlots(false); break;
-                case 2: OpenSevenSettings(); break;
-                case 3: ConfirmSeven("離開遊戲？", "已確認寫入的存檔及設定會保留。", "離開", Application.Quit); break;
-            }
+            SelectSevenMain(row);
             return;
         }
         if (sevenDifficultyProgress > 0)
@@ -158,6 +144,17 @@ public partial class KnightLevel
 
         if (interactive && !sevenChoosingDifficulty)
             NeonLabel(new Rect(945, 649, 264, 44), sevenPanelStatus, 16, NeonAmber, TextAnchor.MiddleRight, wrap: true);
+    }
+
+    void SelectSevenMain(int row)
+    {
+        switch (row)
+        {
+            case 0: SetSevenDifficultyPicker(true); break;
+            case 1: OpenSevenSlots(false); break;
+            case 2: OpenSevenSettings(); break;
+            case 3: ConfirmSeven("離開遊戲？", "已確認寫入的存檔及設定會保留。", "離開", Application.Quit, overMain: true); break;
+        }
     }
 
     static Rect SevenMainArtBox(float x, float y, float width, float height)
@@ -375,7 +372,7 @@ public partial class KnightLevel
         NeonLabel(new Rect(375, 255, 200, 33), "道具", 18, NeonAmber);
         if (NeonButton(new Rect(375, 295, 530, 53), "刀具", "x01", NeonAmber)) { sevenItem = 0; SetSevenScreen(SevenScreen.Item); }
         if (NeonButton(new Rect(375, 357, 530, 53), "恢復凝膠", $"x{sevenGel:00}", NeonAmber)) { sevenItem = 1; SetSevenScreen(SevenScreen.Item); }
-        if (sevenHasKey && !sevenDoorOpen && NeonButton(new Rect(375, 419, 530, 53), "地下門鑰匙", "x01", NeonAmber))
+        if (sevenHasIdCard && NeonButton(new Rect(375, 419, 530, 53), "員工 ID 卡", "x01", NeonAmber))
         { sevenItem = 2; SetSevenScreen(SevenScreen.Item); }
         if (NeonButton(new Rect(375, 494, 530, 45), "證據", "EVIDENCE", NeonCyan)) OpenSevenEvidence(SevenScreen.Inventory);
         if (NeonButton(new Rect(375, 566, 530, 42), "關閉背包", "TAB / ESC", NeonAmber)) BackSevenScreen();
@@ -384,12 +381,13 @@ public partial class KnightLevel
     void DrawSevenItem()
     {
         NeonPanelHeader(NeonMenuBox, "道具詳情", "ITEM");
-        string[] names = { "刀具", "恢復凝膠", "地下門鑰匙" };
+        string[] names = { "刀具", "恢復凝膠", "員工 ID 卡" };
         string[] descriptions =
         {
             "用於近戰攻擊，可以在蹲姿或空中出刀。",
             "使用後回復最多 35 點生命。遊玩時按 " + SevenGameKey("Q") + " 快速使用。生命已滿時不會消耗。",
-            $"在第二關的地下門旁按 {SevenGameKey("F")} 開鎖，再按 {SevenGameKey("W")} 進入通道。"
+            sevenDoorOpen ? "蘇岑的員工 ID 卡。已通過 D1 地下室門禁驗證。" :
+                $"紀錄匣退出的員工卡。回到第二關 D1，按 {SevenGameKey("F")} 刷卡，開門後按 {SevenGameKey("W")} 進入地下通道。"
         };
         using (NeonMoveGroup("screen.Item.details", "道具詳情", new Rect(375, 185, 530, 243)))
         {
@@ -425,7 +423,13 @@ public partial class KnightLevel
         var pages = SevenEvidencePages[sevenItem];
         using (NeonMoveGroup("screen.Read.body", "證據內文及頁碼", new Rect(376, 199, 528, 318)))
         {
-            NeonLabel(new Rect(376, 199, 528, 265), pages[sevenReadPage], 23, NeonInk, TextAnchor.UpperLeft, wrap: true);
+            if (sevenItem == 0)
+            {
+                NeonLabel(new Rect(376, 183, 528, 24), SevenArchiveSource, 16, NeonCyan);
+                NeonLabel(new Rect(376, 208, 528, 21), SevenArchiveSubtitle, 14, NeonMuted);
+            }
+            NeonLabel(new Rect(376, sevenItem == 0 ? 246 : 199, 528, sevenItem == 0 ? 232 : 265),
+                pages[sevenReadPage], sevenItem == 0 ? 18 : 23, NeonInk, TextAnchor.UpperLeft, wrap: true);
             NeonLabel(new Rect(376, 486, 527, 31), $"{sevenReadPage + 1:00} / {pages.Length:00}", 25,
                 NeonMuted, TextAnchor.MiddleRight, numbers: true);
         }

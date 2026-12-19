@@ -1,0 +1,9 @@
+{
+  "name": "Under the Mask",
+  "short_name": "Under the Mask",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05050b",
+  "theme_color": "#05050b"
+}

@@ -2,24 +2,19 @@ using UnityEngine;
 
 public partial class KnightLevel
 {
-    enum SevenBriefing { None, LockedDoor, Spikes, Ram, Heal, Archive }
-    const int SevenSpikesRead = 1, SevenRamRead = 2, SevenHealRead = 4, SevenBossIntroSeen = 8;
+    enum SevenBriefing { None, Spikes, Ram, Heal, Archive, LockedDoor, Combat }
+    const int SevenSpikesRead = 1, SevenRamRead = 2, SevenHealRead = 4, SevenBossIntroSeen = 8, SevenDoorInspected = 16, SevenCombatRead = 32;
+    const int CombatPageCount = 3;
     const float SevenBossIntroStopX = 123.2f, SevenBossBarrierX = 120.4f;
     const float SevenBossIntroDuration = 6f;
     const float SevenCreditsGlitchStart = 1.65f, SevenCreditsRollStart = SevenCreditsGlitchStart + SevenGlitchDuration + 1.1f;
     const float SevenCreditsRollDuration = 21f, SevenEndingDuration = SevenCreditsRollStart + SevenCreditsRollDuration + 3f;
-    static readonly (string name, string role)[] SevenTeamCredits =
+    static readonly string[] SevenTeamCredits =
     {
-        ("黎衡", "策劃"),
-        ("林子敬", "主美/音效"),
-        ("耿一寧", "UI設計"),
-        ("陳舒瑞", "角色設計/怪物設計"),
-        ("谭昕妍", "角色設計/怪物設計"),
-        ("林依楊", "場景設計"),
-        ("賴楚君", "開場動畫/分鏡")
+        "黎衡", "林子敬", "耿一寧", "陳舒瑞", "谭昕妍", "林依楊", "賴楚君"
     };
     const string SevenThanksHeading = "特別鳴謝";
-    static readonly (string name, string role) SevenThanksCredit = ("馬立軍", "指導老師兼配音");
+    const string SevenThanksCredit = "馬立軍老師";
     const float SevenBossWalkIn = 1.6f, SevenBossPanStart = 1.88f, SevenBossLatch = 1.42f, SevenBossArmorLock = 4.87f;
     float SevenBossIntroAge => SevenBossIntroDuration - sevenBossIntroRemaining;
     bool SevenBossEntrancePending => sevenStage == 7 && sevenCutTime > 0 && sevenCutSwapped && !SevenClear();
@@ -33,7 +28,7 @@ public partial class KnightLevel
         ClearSevenBufferedActions();
     }
 
-    int sevenClearedRooms, sevenWhiteboxSeen, sevenArchivePage;
+    int sevenClearedRooms, sevenWhiteboxSeen, sevenArchivePage, sevenCombatPage;
     SevenBriefing sevenBriefing;
     float sevenBossIntroRemaining, sevenEndingRemaining;
     bool sevenBossSaveAttempted, sevenRamPending;
@@ -45,6 +40,7 @@ public partial class KnightLevel
     {
         sevenBriefing = SevenBriefing.None;
         sevenBossIntroRemaining = sevenEndingRemaining = 0;
+        recorderEjectAt = float.NegativeInfinity;
         sevenBossSaveAttempted = false;
         sevenRamPending = room.ramDoorPanel != null && (sevenClearedRooms & (1 << 4)) == 0;
         if (room.ramDoorPanel != null)
@@ -64,7 +60,8 @@ public partial class KnightLevel
         foreach (var enemy in SevenCurrent.enemies)
             if (enemy.shooting && enemy.foe.state == 1) CancelSevenShotWindup(enemy);
         sevenBriefing = briefing;
-        sevenArchivePage = 0;
+        if (briefing == SevenBriefing.Archive) SetRecorderLine(0);
+        sevenCombatPage = 0;
         CancelSevenSlash();
         ClearSevenBufferedActions();
     }
@@ -85,7 +82,20 @@ public partial class KnightLevel
 
     void AdvanceSevenBriefing()
     {
-        if (sevenBriefing == SevenBriefing.Archive && ++sevenArchivePage < SevenEvidencePages[0].Length) return;
+        if (sevenBriefing == SevenBriefing.Combat && sevenCombatPage < CombatPageCount - 1)
+        {
+            sevenCombatPage++;
+            return;
+        }
+        if (sevenBriefing == SevenBriefing.Archive)
+        {
+            if (sevenArchivePage < RecorderLines.Length - 1)
+            {
+                SetRecorderLine(sevenArchivePage + 1);
+                return;
+            }
+            FinishRecorder();
+        }
         sevenBriefing = SevenBriefing.None;
         ClearSevenBufferedActions();
     }
@@ -128,6 +138,17 @@ public partial class KnightLevel
             return true;
         }
         if (sevenCutTime != 0 || hp <= 0) return false;
+        if (sevenStage == 2 && !sevenComplete && (sevenWhiteboxSeen & SevenCombatRead) == 0)
+        {
+            foreach (var enemy in SevenCurrent.enemies)
+            {
+                if (enemy.ranged || enemy.rammer || enemy.foe.hp <= 0 || Mathf.Abs(x - enemy.foe.x) > 6.5f)
+                    continue;
+                sevenWhiteboxSeen |= SevenCombatRead;
+                OpenSevenBriefing(SevenBriefing.Combat);
+                return true;
+            }
+        }
         if (sevenStage == 3 && SevenCurrent.traps.Count > 0 && x >= SevenCurrent.traps[0].module.transform.position.x - 3f &&
             (sevenWhiteboxSeen & SevenSpikesRead) == 0)
         {
@@ -166,32 +187,15 @@ public partial class KnightLevel
                 NeonTexture(new Rect(420, 360 - offset - logoHeight * .5f, 440, logoHeight), sevenMainLogo);
             DrawSevenCreditLine(750 - offset, "製作團隊", 36, NeonCyan);
             for (int i = 0; i < SevenTeamCredits.Length; i++)
-                DrawSevenCreditRow(835 + 52 * i - offset, SevenTeamCredits[i]);
+                DrawSevenCreditLine(835 + 52 * i - offset, SevenTeamCredits[i], 28, NeonInk);
             DrawSevenCreditLine(1310 - offset, SevenThanksHeading, 36, NeonCyan);
-            DrawSevenCreditRow(1390 - offset, SevenThanksCredit);
+            DrawSevenCreditLine(1390 - offset, SevenThanksCredit, 28, NeonInk);
             DrawSevenCreditLine(1590 - offset, "ATB-507 期末作品", 30, NeonInk);
             DrawSevenCreditLine(finalLineY - offset, "感謝遊玩", 44, Color.white);
         }
         DrawSevenScreenGlitch(glitchAge, SevenGlitchSwap, SevenGlitchDuration, reveal, useCapture: false);
         if (sevenEndingRemaining < .65f)
             SevenShade(1 - Mathf.SmoothStep(0, 1, sevenEndingRemaining / .65f));
-    }
-
-    void DrawSevenCreditRow(float y, (string name, string role) credit)
-    {
-        if (y < -32 || y > SevenTitleCanvas.height + 32) return;
-        const float nameWidth = 150, roleWidth = 320, gap = 36;
-        float left = SevenTitleCanvas.center.x - (nameWidth + gap + roleWidth) * .5f;
-        DrawSevenCreditCell(new Rect(left, y - 32, nameWidth, 64), credit.name);
-        DrawSevenCreditCell(new Rect(left + nameWidth + gap, y - 32, roleWidth, 64), credit.role);
-    }
-
-    void DrawSevenCreditCell(Rect cell, string text)
-    {
-        const int size = 28;
-        NeonLabel(new Rect(cell.xMin, cell.y, size, cell.height), "［", size, NeonInk, TextAnchor.MiddleCenter);
-        NeonLabel(cell, text, size, NeonInk, TextAnchor.MiddleCenter);
-        NeonLabel(new Rect(cell.xMax - size, cell.y, size, cell.height), "］", size, NeonInk, TextAnchor.MiddleCenter);
     }
 
     void DrawSevenCreditLine(float y, string text, int size, Color color)
@@ -213,21 +217,29 @@ public partial class KnightLevel
             return;
         }
         string key = SevenGameKey("F");
+        if (sevenBriefing == SevenBriefing.Combat)
+        {
+            DrawCombatLesson(key);
+            return;
+        }
         var (title, body, action) = sevenBriefing switch
         {
-            SevenBriefing.LockedDoor => ("D1 地下室", "門鎖住了。需要找到地下室鑰匙。", $"{key} 關閉"),
             SevenBriefing.Spikes => ("地刺", $"地刺升起時會造成傷害。按 {SevenGameKey("Space")} 跳過，或等地刺縮回。", $"{key} 關閉"),
-            SevenBriefing.Ram => ("D2 破損門", $"走到怪物與門之間的橙線，引牠朝門衝撞。方向鎖定後跳開，或按 {SevenGameKey("Shift")} 閃避。", $"{key} 關閉"),
+            SevenBriefing.Ram => ("D2 破損門", $"走到怪物與門之間的橙線，引牠朝門衝撞。品紅衝鋒不能彈反，跳開或按 {SevenGameKey("Shift")} 閃避。", $"{key} 關閉"),
             SevenBriefing.Heal => ("恢復凝膠", sevenGel > 0 ? $"受傷時按 {SevenGameKey("Q")} 使用凝膠，恢復生命。" :
                 "恢復凝膠已用盡。沿路尋找補給。", $"{key} 關閉"),
-            _ => (SevenEvidenceTitles[0], SevenEvidencePages[0][sevenArchivePage],
-                $"{key} {(sevenArchivePage + 1 < SevenEvidencePages[0].Length ? "下一頁" : "關閉")}　　Esc 關閉")
+            SevenBriefing.LockedDoor => ("D1 地下室 · 門禁終端",
+                "未偵測到有效的員工 ID 卡。\n值班卡最後使用位置：值班室紀錄匣\n沿搬運區往右，穿過 D2 前往值班室。", $"{key} 關閉"),
+            _ => ("", "", "")
         };
         SevenShade(.67f);
         NeonFill(new Rect(339, 193, 602, 334), new Color(.075f, .105f, .14f));
         NeonFill(new Rect(339, 193, 602, 3), SevenReady);
         Text(376, 224, 530, 53, title, 26, SevenReady);
-        Text(376, 296, 530, 140, body, 23);
+        bool illustrated = sevenBriefing == SevenBriefing.Spikes || sevenBriefing == SevenBriefing.Ram ||
+            sevenBriefing == SevenBriefing.Heal && sevenGel > 0;
+        Text(376, illustrated ? 275 : 296, 530, illustrated ? 74 : 140, body, 23);
+        if (illustrated) DrawSevenBriefingDiagram();
         Text(376, 461, 530, 42, action, 19, SevenGold);
     }
 
@@ -254,7 +266,7 @@ public partial class KnightLevel
                 }
                 break;
             case 1:
-                if (e.t >= RamWindup)
+                if (e.t >= SevenEnemyWindup(enemy))
                 {
                     e.state = 2;
                     e.t = 0;

@@ -4,7 +4,8 @@ using UnityEngine;
 public partial class KnightLevel
 {
     static readonly Color SevenPurple = new Color(.74f, .37f, 1f);
-    const float SevenShotRadius = .14f, SevenShotSpeed = 8.5f, SevenRangedSwitch = 2.65f;
+    const float SevenShotRadius = .14f, SevenShotSpeed = 8.5f, SevenShotOffset = 1.05f;
+    const float SevenRangedSwitch = 2.65f;
     const float SevenTutorialParryLead = .28f;
     const double SevenComboPressWindow = .5;
     const float SevenSlashTimeScale = 1.25f, SevenSlashEffectScale = 2f;
@@ -133,7 +134,7 @@ public partial class KnightLevel
             alternateColors: new[] { "spear-sweep-1168aea5", "spear-sweep" }),
         new SevenSlashTiming("heavy-cleave-f7fd6afa", 9, SevenCleaveFrameBoxes, 0, 1.1f, .58f, 44f, 2f / 8f,
             effectScale: SevenSlashEffectScale * 1.5f,
-            alternateColors: new[] { "heavy-cleave-19890110", "heavy-cleave-86294eef", "heavy-cleave-c98761e0" })
+            alternateColors: new[] { "heavy-cleave-86294eef", "heavy-cleave-c98761e0" })
     };
 
     readonly struct SevenSlashPlacement
@@ -448,11 +449,27 @@ public partial class KnightLevel
     bool SevenStrikeOverlaps(Rect body, RectInt[] boxes, SevenSlashTiming timing, SevenSlashPlacement placement,
         out Vector2 contact)
     {
-        if (SlashOverlaps(body, boxes, timing, placement, out contact)) return true;
-        Rect wielder = PlayerBodyAt(placement.position.x, placement.position.y, placement.posture < 1f);
-        if (!wielder.Overlaps(body)) return false;
-        contact = SlashContactPoint(body, wielder);
-        return true;
+        Rect close = SevenCloseStrike(placement);
+        if (close.Overlaps(body))
+        {
+            contact = SlashContactPoint(body, close);
+            return true;
+        }
+        // A few sweep frames extend behind the pivot. Only actual body overlap hits behind.
+        contact = default;
+        if (!placement.downward && (body.center.x - placement.position.x) * placement.direction < 0) return false;
+        return SlashOverlaps(body, boxes, timing, placement, out contact);
+    }
+
+    // Fill the gap between the torso and the first visible blade pixels, only on active frames.
+    Rect SevenCloseStrike(SevenSlashPlacement placement)
+    {
+        var body = PlayerBodyAt(placement.position.x, placement.position.y, placement.posture < 1f);
+        const float reach = 1.35f;
+        if (placement.downward) body.yMin -= .45f;
+        else if (placement.direction > 0) body.xMax = placement.position.x + reach;
+        else body.xMin = placement.position.x - reach;
+        return body;
     }
 
     static bool SlashOverlaps(Rect body, RectInt[] hitBoxes, SevenSlashTiming timing, SevenSlashPlacement placement,
@@ -562,7 +579,7 @@ public partial class KnightLevel
     }
 
     bool SevenLandingSurfaceWithin(Platform floor, float bottom) =>
-        x >= floor.left - .18f && x <= floor.right + .18f && floor.top >= bottom && floor.top <= y + .031f;
+        SevenAboveFloor(floor) && floor.top >= bottom && floor.top <= y + .031f;
 
     void ClearSevenSlashEffects()
     {
@@ -666,12 +683,14 @@ public partial class KnightLevel
     sealed class SevenShot
     {
         public Transform visual;
-        public float x, y, vx, remaining;
+        public LineRenderer trail;
+        public Vector2 position, direction;
+        public float remaining;
         public int damage;
     }
 
     readonly List<SevenShot> sevenShots = new List<SevenShot>();
-    readonly Stack<Transform> sevenShotPool = new Stack<Transform>();
+    readonly Stack<SevenShot> sevenShotPool = new Stack<SevenShot>();
 
     bool IsSevenCombatTutorial => sevenStage == 2 || sevenStage == 3;
 
@@ -746,9 +765,8 @@ public partial class KnightLevel
                 ApplySevenSlashDamage(enemy, combo, contact, SevenSlashAt(x, y).direction, ref sevenSlashContact);
             enemy.moving = false;
             if (e.hp == 0 || sevenStage == 6 && enemy != activeUnderground) continue;
-            if (sevenCrescentHeld.Contains(e) && !BossIsIntangible(e)) continue;
             if (e.exitGuard) TickBoss(e, dt);
-            else
+            else if (!sevenCrescentHeld.Contains(e))
             {
                 float from = e.x;
                 if (enemy.rammer) TickSevenRammer(enemy, dt);
@@ -783,7 +801,7 @@ public partial class KnightLevel
         bool counter = e.state == 3;
         if (counter) amount = Mathf.RoundToInt(amount * tuning.counterMultiplier);
         int before = e.hp;
-        ApplyFoeHealthDamage(e, amount);
+        ApplyFoeHealthDamage(e, amount, direction);
         if (e.hp < before)
         {
             if (!e.exitGuard)
@@ -820,11 +838,51 @@ public partial class KnightLevel
             Debug.Log("SEVEN_BOSS_DEFEATED");
         }
         else if (enemy.rammer) SevenMessage("門仍然堵住。到 D2 旁按 " + SevenGameKey("F") + " 重試引撞。");
-        else if (SevenClear()) SevenMessage("已清場。向右前進。");
+        else if (SevenClear())
+        {
+            bool returning = sevenHasIdCard && !sevenDoorOpen && sevenStage >= SevenReturnFirst && sevenStage <= SevenReturnLast;
+            SevenMessage(returning ? (sevenStage == 2 ? "已清場。到 D1 刷卡。" : "已清場。往左返回 D1。") : "已清場。向右前進。");
+        }
+    }
+
+    static Vector2 SevenThrowOrigin(Foe foe) =>
+        new Vector2(foe.x + foe.face * SevenShotOffset, foe.y + SevenShotHeight);
+
+    Vector2 SevenThrowDirection(Foe foe)
+    {
+        Vector2 origin = SevenThrowOrigin(foe);
+        Vector2 target = PlayerBody().center;
+        if (target.y <= origin.y) return Vector2.right * foe.face;
+        return (target - origin).normalized;
+    }
+
+    // Sweep the projectile's square hitbox along the ray, including steep throws.
+    static float SevenShotContact(Ray ray, Rect rect)
+    {
+        var bounds = new Bounds(rect.center, new Vector3(rect.width + 2 * SevenShotRadius,
+            rect.height + 2 * SevenShotRadius, 1));
+        if (bounds.Contains(ray.origin)) return 0;
+        return bounds.IntersectRay(ray, out float distance) ? distance : float.PositiveInfinity;
+    }
+
+    bool SevenShotReachesPlayer(Vector2 origin, Vector2 direction, float range, out bool blocked)
+    {
+        var ray = new Ray(origin, direction);
+        float contact = SevenShotContact(ray, PlayerBody());
+        foreach (var cover in SevenCurrent.cover)
+        {
+            if (SevenShotContact(ray, cover) > Mathf.Min(range, contact)) continue;
+            blocked = true;
+            return false;
+        }
+        blocked = false;
+        return contact <= range;
     }
 
     bool CanAimSevenShot(Foe foe)
     {
+        if ((x - foe.x) * foe.face < 0 || !SevenShotReachesPlayer(SevenThrowOrigin(foe),
+            SevenThrowDirection(foe), SevenShotSpeed * SevenShotLifetime, out _)) return false;
         Vector3 view = cam.WorldToViewportPoint(new Vector3(foe.x, foe.y + SevenShotHeight, -1.6f));
         if (view.z <= 0 || view.x < .04f || view.x > .96f || view.y < .04f || view.y > .96f) return false;
 
@@ -852,33 +910,62 @@ public partial class KnightLevel
         enemy.foe.t = 0;
     }
 
+    float SevenEnemyRecovery(SevenEnemy enemy) => tuning.enemyRecovery * (enemy.ranged ? 1f : .7f);
+
+    bool TryApproachSevenPlayer(SevenEnemy enemy, float dt)
+    {
+        var e = enemy.foe;
+        float speed = tuning.enemyChase * (enemy.ranged ? 1f : 1.5f);
+        float next = Mathf.MoveTowards(e.x, x, speed * dt);
+        // Only melee pursuers can leave their patrol. Both need walkable ground.
+        if (next == e.x || enemy.ranged && (next < e.left || next > e.right)) return false;
+        var room = SevenCurrent;
+        foreach (var floor in room.floors)
+        {
+            if (Mathf.Abs(floor.top - e.y) > .1f || next < floor.left || next > floor.right) continue;
+            var body = EnemyBody(e);
+            body.x += next - e.x;
+            foreach (var block in room.obstacles)
+                if (body.Overlaps(block)) return false;
+            // The basement heavies have broad shoulders and a much narrower damage box.
+            if (room.artStage == 6 && !enemy.ranged)
+            {
+                float halfWidth = Mathf.Max(tuning.enemyHalfWidth, 42f / SevenMapCatalog.StagePixelsPerUnit);
+                body.xMin = next - halfWidth;
+                body.xMax = next + halfWidth;
+            }
+            foreach (var block in room.solidFloors)
+                if (body.Overlaps(block)) return false;
+            // Pursuers follow flat floors. The continuous floor beneath a flight isn't a path through it.
+            foreach (var stairs in room.stairs)
+                if (body.Overlaps(stairs.bounds)) return false;
+            e.x = next;
+            return true;
+        }
+        return false;
+    }
+
     void TickSevenEnemy(SevenEnemy enemy, float dt)
     {
         var e = enemy.foe;
-        float distance = Mathf.Abs(e.x - x);
-        bool sameLevel = Mathf.Abs(e.y - y) < 1.05f;
         e.t += dt;
         switch (e.state)
         {
             case 0:
-                if (distance > (enemy.ranged ? 14 : 10) || distance < .02f && !sameLevel) return;
+                float distance = Mathf.Abs(e.x - x);
+                if (distance > 14f) return;
                 e.face = x >= e.x ? 1 : -1;
-                enemy.shooting = enemy.ranged && (distance > SevenRangedSwitch || !sameLevel);
-                if (enemy.shooting && !CanAimSevenShot(e))
+                enemy.shooting = false;
+                if (!EnemyOverlaps(e))
                 {
-                    enemy.shooting = false;
-                    return;
+                    bool closeIn = distance <= SevenRangedSwitch && PlayerBody().yMin < EnemyAttack(e).yMax;
+                    if ((!enemy.ranged || closeIn) && TryApproachSevenPlayer(enemy, dt)) return;
+                    if (!enemy.ranged || !CanAimSevenShot(e)) return;
+                    enemy.shooting = true;
                 }
-                if (enemy.shooting || (distance <= 1.65f && sameLevel))
-                {
-                    e.state = 1;
-                    e.t = 0;
-                    if (sevenStage == 3 && enemy.shooting) SevenMessage("紫光是遠程射擊。找掩體或按 " + SevenGameKey("Shift") + " 閃避。", SevenNotice.Warning);
-                }
-                else if (distance > 1.65f)
-                {
-                    e.x = Mathf.Clamp(e.x + e.face * tuning.enemyChase * dt, e.left, e.right);
-                }
+                e.state = 1;
+                e.t = 0;
+                if (sevenStage == 3 && enemy.shooting) SevenMessage("品紅描邊代表不可彈反。找掩體或按 " + SevenGameKey("Shift") + " 閃避。", SevenNotice.Warning);
                 break;
             case 1:
                 if (enemy.shooting && !CanAimSevenShot(e))
@@ -886,7 +973,7 @@ public partial class KnightLevel
                     CancelSevenShotWindup(enemy);
                     return;
                 }
-                if (e.t < (enemy.shooting ? .88f : tuning.enemyWindup)) return;
+                if (e.t < SevenEnemyWindup(enemy)) return;
                 e.state = 2;
                 e.t = 0;
                 e.ramHit = false;
@@ -914,7 +1001,7 @@ public partial class KnightLevel
                 }
                 break;
             case 3:
-                if (e.t >= tuning.enemyRecovery)
+                if (e.t >= SevenEnemyRecovery(enemy))
                 {
                     e.state = 0;
                     e.t = 0;
@@ -923,17 +1010,49 @@ public partial class KnightLevel
         }
     }
 
-    const float SevenShotHeight = .68f;
+    float SevenEnemyWindup(SevenEnemy enemy) =>
+        enemy.rammer ? RamWindup : enemy.shooting ? .88f : tuning.enemyWindup;
+
+    const float SevenShotHeight = 1.16f, SevenShotLifetime = 2.4f;
+
+    SevenShot CreateSevenShot()
+    {
+        var body = new GameObject("遠程投擲物").AddComponent<SpriteRenderer>();
+        body.sprite = rangedArt.projectile;
+        body.sortingLayerID = hero.sortingLayerID;
+        body.sortingOrder = hero.sortingOrder + 2;
+        EnemyAttackTell.Outline(EnemyAttackTell.CreateOutline(body), body, true);
+
+        var trail = new GameObject("投擲物拖尾").AddComponent<LineRenderer>();
+        trail.transform.SetParent(body.transform, false);
+        trail.sharedMaterial = body.sharedMaterial;
+        trail.sortingLayerID = body.sortingLayerID;
+        trail.sortingOrder = body.sortingOrder - 2;
+        trail.useWorldSpace = true;
+        trail.positionCount = 2;
+        trail.startWidth = .135f;
+        trail.endWidth = .015f;
+        trail.startColor = EnemyAttackTell.Magenta;
+        trail.endColor = EnemyAttackTell.Magenta * new Color(1, 1, 1, 0);
+        return new SevenShot { visual = body.transform, trail = trail };
+    }
 
     void FireSevenShot(Foe e)
     {
-        var visual = sevenShotPool.Count > 0 ? sevenShotPool.Pop() :
-            Box("遠程彈體", Vector3.zero, new Vector3(.38f, .22f, .28f), SevenPurple);
-        float px = e.x + e.face * .55f, py = e.y + SevenShotHeight;
-        visual.position = new Vector3(px, py, -1.85f);
+        var shot = sevenShotPool.Count > 0 ? sevenShotPool.Pop() : CreateSevenShot();
+        var visual = shot.visual;
+        shot.trail.enabled = false;
+        Vector2 origin = SevenThrowOrigin(e);
+        Vector2 direction = SevenThrowDirection(e);
+        visual.position = new Vector3(origin.x, origin.y, -1.85f);
+        visual.localScale = new Vector3(-e.face, 1, 1);
+        visual.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(direction.y * e.face, direction.x * e.face) * Mathf.Rad2Deg);
         visual.gameObject.SetActive(true);
-        sevenShots.Add(new SevenShot { x = px, y = py, vx = e.face * SevenShotSpeed, remaining = 2.4f, visual = visual,
-            damage = e.mapDamage >= 0 ? e.mapDamage : tuning.enemyDamage });
+        shot.position = origin;
+        shot.direction = direction;
+        shot.remaining = SevenShotLifetime;
+        shot.damage = e.mapDamage >= 0 ? e.mapDamage : tuning.enemyDamage;
+        sevenShots.Add(shot);
         Debug.Log("SEVEN_RANGED_SHOT");
     }
 
@@ -942,18 +1061,9 @@ public partial class KnightLevel
         for (int i = sevenShots.Count - 1; i >= 0; i--)
         {
             var shot = sevenShots[i];
-            float next = shot.x + shot.vx * dt;
-            var sweep = new Rect(Mathf.Min(shot.x, next) - SevenShotRadius, shot.y - SevenShotRadius,
-                Mathf.Abs(next - shot.x) + SevenShotRadius * 2, SevenShotRadius * 2);
-            bool blocked = false;
-            foreach (var cover in SevenCurrent.cover)
-            {
-                if (!cover.Overlaps(sweep)) continue;
-                blocked = true;
-                Debug.Log("SEVEN_COVER_BLOCK");
-                break;
-            }
-            bool hit = !blocked && PlayerBody().Overlaps(sweep);
+            float travel = SevenShotSpeed * Mathf.Min(dt, shot.remaining);
+            bool hit = SevenShotReachesPlayer(shot.position, shot.direction, travel, out bool blocked);
+            if (blocked) Debug.Log("SEVEN_COVER_BLOCK");
             if (hit && inv <= 0 && !DodgeInvulnerable())
             {
                 ApplyPlayerDamage(shot.damage, fromEnemy: true);
@@ -974,8 +1084,14 @@ public partial class KnightLevel
             }
             else
             {
-                shot.x = next;
-                shot.visual.position = new Vector3(next, shot.y, -1.85f);
+                shot.position += shot.direction * travel;
+                Vector3 head = new Vector3(shot.position.x, shot.position.y, -1.85f);
+                shot.visual.position = head;
+                // Use simulation time so the tail freezes with hit stop and never extends past the hand.
+                float length = SevenShotSpeed * Mathf.Min(.115f, SevenShotLifetime - shot.remaining);
+                shot.trail.SetPosition(0, head);
+                shot.trail.SetPosition(1, head - (Vector3)shot.direction * length);
+                shot.trail.enabled = true;
             }
         }
     }
@@ -983,7 +1099,7 @@ public partial class KnightLevel
     void RecycleSevenShot(SevenShot shot)
     {
         shot.visual.gameObject.SetActive(false);
-        sevenShotPool.Push(shot.visual);
+        sevenShotPool.Push(shot);
     }
 
     void ClearSevenShots()

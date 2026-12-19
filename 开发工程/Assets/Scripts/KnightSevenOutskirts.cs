@@ -90,14 +90,13 @@ public partial class KnightLevel
     void DrawSevenOutskirtsLesson()
     {
         using var display = new NeonLayoutScope(this, null, SevenFrontEndFit());
-        var panel = new Rect(318, 88, 644, 225);
+        var panel = new Rect(318, 50, 644, 302);
         NeonFill(new Rect(0, 0, NeonUiLayout.CanvasWidth, NeonUiLayout.CanvasHeight), new Color(.02f, .03f, .07f, .65f));
         using var layout = NeonMoveGroup("screen.OutskirtsPipe", "水管教學", panel);
         NeonPanelHeader(panel, "低管通行", "LOW PIPE");
-        string low = SevenGameKey("S");
-        NeonLabel(new Rect(355, panel.y + 95, 573, 36), $"按住 {low} 蹲下通過", 22, NeonInk);
-        NeonLabel(new Rect(355, panel.y + 130, 573, 36), $"或按住 {low} 再按 {SevenGameKey("Shift")} 滑鏟通過。", 22, NeonInk);
-        NeonLabel(new Rect(355, panel.y + 178, 571, 30), $"按 {SevenGameKey("F")} 關閉", 19, NeonCyan, TextAnchor.MiddleRight);
+        DrawPipeLessonOption(352, panel.y + 88, false);
+        DrawPipeLessonOption(648, panel.y + 88, true);
+        NeonLabel(new Rect(355, panel.yMax - 43, 571, 30), $"按 {SevenGameKey("F")} 關閉", 19, NeonCyan, TextAnchor.MiddleRight);
     }
 
     (string key, string second, bool chord) SevenOutskirtsTutorialPrompt()

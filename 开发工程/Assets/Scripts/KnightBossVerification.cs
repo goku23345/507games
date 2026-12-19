@@ -17,9 +17,7 @@ public partial class KnightLevel
         y = boss.y + dy;
         BeginR07Move(boss, move, aim);
         boss.t = age;
-        boss.bossRamScale = 1;
-        if (BossIsRam(boss))
-            boss.x += boss.face * BossClip(boss).Motion(age) / R07View.PixelsPerUnit;
+        if (BossIsRam(boss) && age >= R07RamEnd) boss.bossRamTargetX = boss.x;
     }
 
     void VerifyR07Combat(Foe boss)
@@ -34,19 +32,52 @@ public partial class KnightLevel
 
         foreach (R07Move move in System.Enum.GetValues(typeof(R07Move)))
         {
-            PlaceR07Test(boss, move, -R07WarningSeconds * .5f, 1);
+            PlaceR07Test(boss, move, -R07WarningSeconds, 1);
             PresentR07(boss);
             var ring = boss.root.Find("R-07 skill warning").GetComponent<SpriteRenderer>();
             var lane = boss.root.Find("R-07 cannon warning lane").GetComponent<SpriteRenderer>();
             var reticle = boss.root.Find("R-07 cannon charge reticle").GetComponent<SpriteRenderer>();
             bool cannon = move == R07Move.Ultimate;
-            Assert(ring.enabled == !cannon && (cannon || ring.color.a >= .9f) && lane.enabled == cannon && reticle.enabled == cannon &&
-                !boss.warning.gameObject.activeSelf,
-                "the correct warning precedes " + move);
-            TickBoss(boss, R07WarningSeconds * .5f + .005f);
+            Assert(!ring.enabled && lane.enabled == cannon && reticle.enabled == cannon &&
+                !boss.warning.gameObject.activeSelf, "no premature release flash before " + move);
+            boss.t = BossWindup(boss) - .18f;
             PresentR07(boss);
-            Assert(!ring.enabled && lane.enabled == cannon && hp == tuning.playerHP,
-                "the cannon warning persists through windup and all warning effects are harmless for " + move);
+            var bright = ring.sprite;
+            Assert(System.Array.TrueForAll(boss.root.GetComponentsInChildren<SpriteRenderer>(true),
+                layer => layer == ring || layer.sharedMaterial.shader != ring.sharedMaterial.shader),
+                "only the release flash uses the signal shader for " + move);
+            if (boss.warning.gameObject.activeSelf)
+                Assert(boss.warning.GetComponent<Renderer>().sharedMaterial.color != EnemyAttackTell.Magenta,
+                    "the ground indicator keeps its own palette for " + move);
+            bool danger = move is R07Move.Triglav or R07Move.Shockwave or R07Move.Ultimate;
+            Assert(ring.color == (move == R07Move.Rift ? SevenPurple :
+                danger ? EnemyAttackTell.Magenta : Color.white), "warning matches the opening hit of " + move);
+            float scale = cannon ? 1.55f : move == R07Move.Rift ? .76f : 1.12f;
+            Assert(ring.enabled && bright != null && Mathf.Approximately(ring.transform.localScale.x, scale * 1.5f) &&
+                lane.enabled == cannon && hp == tuning.playerHP,
+                "an anchored, harmless tell precedes " + move);
+            boss.t = BossWindup(boss) - .015f;
+            PresentR07(boss);
+            Assert(ring.enabled && bright != ring.sprite, "the flash recedes during the final pose of " + move);
+            TickBoss(boss, .02f);
+            PresentR07(boss);
+            Assert(!ring.enabled, "the tell ends on release of " + move);
+        }
+
+        foreach (var move in new[] { R07Move.RamAxe, R07Move.Sweep })
+        {
+            float release = move == R07Move.Sweep ? R07WindCrystalHitStart : R07AxeStart;
+            PlaceR07Test(boss, move, release - .08f, 2, aim: -1);
+            boss.state = 2;
+            boss.bossSweepCrystals = true;
+            PresentR07(boss);
+            var cue = boss.root.Find("R-07 skill warning").GetComponent<SpriteRenderer>();
+            Assert(cue.color == (move == R07Move.RamAxe ? EnemyAttackTell.Magenta : Color.white),
+                "axe flash turns magenta while the second wind hit stays parryable");
+            Assert(cue.enabled && cue.transform.localPosition.x < 0, "follow-up tell faces left for " + move);
+            boss.bossCancelled = true;
+            PresentR07(boss);
+            Assert(!cue.enabled, "parry removes the follow-up tell for " + move);
         }
 
         PlaceR07Test(boss, R07Move.Palm, .275f, 1.4f);
@@ -187,11 +218,22 @@ public partial class KnightLevel
             hp = tuning.playerHP;
             inv = 0;
             x = boss.x + 5f * aim;
-            float target = x;
             BeginR07Move(boss, R07Move.Ram, aim);
-            for (int i = 0; i < 52; i++) TickBoss(boss, .02f);
-            Assert((boss.x - target) * aim > .5f && hp == tuning.playerHP - tuning.r07RamDamage,
-                "the charge hits and passes the targeted player position " + aim);
+            while (boss.t + SevenStep < R07RamStart) TickBoss(boss, SevenStep);
+            Assert(boss.x == boss.home, "the shoulder does not slide before release " + aim);
+            float target = x = boss.home + aim * 6.25f;
+            TickBoss(boss, SevenStep);
+            while (boss.t < R07RamEnd) TickBoss(boss, SevenStep);
+            Assert(Mathf.Abs(boss.x - target) < .001f && hp == tuning.playerHP - tuning.r07RamDamage,
+                "the shoulder hits and stops at the release position " + aim);
+
+            PlaceR07Test(boss, R07Move.RamAxe, R07RamStart - .01f, 3 * aim, aim: aim);
+            target = x = boss.home - aim * 4f;
+            TickBoss(boss, SevenStep);
+            x = boss.home + aim * 2;
+            while (boss.t < R07RamEnd + .05f) TickBoss(boss, SevenStep);
+            Assert(boss.face == -aim && Mathf.Abs(boss.x - target) < .001f && hp == tuning.playerHP,
+                "combo turns before launch and cannot home after release " + aim);
         }
 
         var axe = R07View.Get("ram-axe");
@@ -199,11 +241,11 @@ public partial class KnightLevel
             axe.frames[8].ms == 43 && axe.frames[13].ms == 60,
             "axe hold frames are longer and its six swing frames are retimed");
         PlaceR07Test(boss, R07Move.Ram, .30f, 1.92f);
-        TickBoss(boss, .02f);
+        TickBoss(boss, .05f);
         Assert(boss.x > boss.home && hp == tuning.playerHP - tuning.r07RamDamage,
             "shoulder hit is swept along the authored root motion");
         PlaceR07Test(boss, R07Move.RamAxe, .30f, 1.92f);
-        TickBoss(boss, .02f);
+        TickBoss(boss, .05f);
         Assert(Mathf.Approximately(sevenActive ? sevenHitStop : r07LegacyHitStop, .12f),
             "phase-two shoulder contact freezes for 0.12 seconds");
         Assert(hp == tuning.playerHP - tuning.r07ComboShoulderDamage, "combo shoulder uses reduced damage");
@@ -213,19 +255,21 @@ public partial class KnightLevel
             "a shoulder hit guarantees the rising axe through hurt immunity and attempted escape");
         while (boss.t < R07AxeEnd + .01f) TickBoss(boss, SevenStep);
         Assert(hp == comboHealth, "the rest of the axe sweep cannot score a third hit");
-        PlaceR07Test(boss, R07Move.Ram, .30f, -.6f);
+        PlaceR07Test(boss, R07Move.Ram, .30f, 2f);
+        TickBoss(boss, .02f);
+        x = boss.home - .6f;
         TickBoss(boss, .02f);
         Assert(hp == tuning.playerHP, "shoulder afterimages behind the boss are harmless");
         PlaceR07Test(boss, R07Move.Ram, .30f, 1.92f);
         roll = .15f;
-        TickBoss(boss, .02f);
+        TickBoss(boss, .05f);
         Assert(hp == tuning.playerHP, "dodge i-frames still block the shoulder");
         if (sevenActive)
         {
             PlaceR07Test(boss, R07Move.RamAxe, .30f, 1.92f);
             sevenParry = .09f;
             face = -1;
-            TickBoss(boss, .02f);
+            TickBoss(boss, .05f);
             Assert(hp == tuning.playerHP && boss.bossCancelled && boss.state == 3,
                 "parrying the shoulder interrupts the entire axe follow-up");
         }
@@ -292,7 +336,7 @@ public partial class KnightLevel
         boss.state = 0;
         ResetR07(boss);
         PresentR07(boss);
-        Assert(boss.bossMeleeCycle == 0 && boss.bossRangedCycle == 0 && boss.bossPhaseMoves == 0 &&
+        Assert(boss.bossMeleeCycle == 0 && boss.bossRangedCycle == 0 && boss.bossGroupRemaining == 0 && boss.bossGroupsUntilUltimate == 0 &&
             !boss.bossHalfHealthUltimateUsed &&
             boss.bossHits == 0 && boss.root.gameObject.activeSelf,
             "reset restores a fresh R-07");
@@ -380,12 +424,11 @@ public partial class KnightLevel
             "close targets receive the two melee attacks");
         Assert(SelectR07TestMove(boss, 1.6f, 3) == R07Move.Triglav &&
             SelectR07TestMove(boss, 4, 3) == R07Move.Shockwave &&
-            SelectR07TestMove(boss, 4, 3) == R07Move.Triglav && boss.bossPhaseMoves == 0,
+            SelectR07TestMove(boss, 4, 3) == R07Move.Triglav && boss.bossGroupsUntilUltimate == 0,
             "elevated players get only ranged moves above half health");
         int groundMoves = 0;
         for (int i = 0; i < 3; i++) groundMoves |= 1 << (int)SelectR07TestMove(boss, 9, 0);
-        Assert(groundMoves == ((1 << (int)R07Move.Ram) | (1 << (int)R07Move.Triglav) | (1 << (int)R07Move.Shockwave)) &&
-            Mathf.Abs(boss.bossRamScale * R07RamTravel - R07MaxRamTravel) < .002f,
+        Assert(groundMoves == ((1 << (int)R07Move.Ram) | (1 << (int)R07Move.Triglav) | (1 << (int)R07Move.Shockwave)),
             "distant same-level targets add the long shoulder charge to the rotation");
         PlaceR07Test(boss, R07Move.Palm, R07PalmEnd, 9);
         boss.state = 3;
@@ -424,7 +467,7 @@ public partial class KnightLevel
             "R-07 reaches a fully upright protected pose before preparing the cannon");
         TickBoss(boss, R07UprightHold);
         Assert(BossMove(boss) == R07Move.Ultimate && boss.state == 1 && !BossIsIntangible(boss) &&
-            boss.bossHalfHealthUltimateUsed && boss.bossPhaseMoves == 0 && ApplyFoeHealthDamage(boss, 20) == 10,
+            boss.bossHalfHealthUltimateUsed && boss.bossGroupRemaining == 0 && ApplyFoeHealthDamage(boss, 20) == 10,
             "the transformation chains into the compulsory armored cannon without spending a rotation slot");
         PresentR07(boss);
         var phaseMaterial = new MaterialPropertyBlock();
@@ -435,15 +478,30 @@ public partial class KnightLevel
         Assert(ApplyFoeHealthDamage(boss, 20) == 10, "the firing cannon takes half damage");
         boss.state = 3;
         Assert(ApplyFoeHealthDamage(boss, 20) == 20, "cannon recovery restores full damage");
-        for (int cycle = 0; cycle < 2; cycle++)
+        // Let each attack play through, including recovery. Only the group boundary returns to idle.
+        for (int cycle = 0; cycle < 3; cycle++)
         {
-            groundMoves = 0;
-            for (int i = 0; i < R07MovesPerUltimate; i++) groundMoves |= 1 << (int)SelectR07TestMove(boss, 9, 0);
-            Assert(groundMoves == ((1 << (int)R07Move.RamAxe) | (1 << (int)R07Move.Triglav) |
-                (1 << (int)R07Move.Shockwave)) && boss.bossPhaseMoves == R07MovesPerUltimate,
-                "three normal skills count toward the half-health ultimate");
-            Assert(SelectR07TestMove(boss, 1.6f, 0) == R07Move.Ultimate && boss.bossPhaseMoves == 0,
-                "the ultimate is next, regardless of distance, and restarts the count");
+            int groups = boss.bossGroupsUntilUltimate;
+            Assert(groups >= 1 && groups <= 3, "each cannon schedules one to three groups");
+            for (int group = 0; group < groups; group++)
+            {
+                var move = SelectR07TestMove(boss, 1.6f, 0);
+                int expected = boss.bossGroupRemaining + 1;
+                int attacks = 1;
+                inv = 10;
+                for (int i = 0; i < 400 && boss.state != 0; i++)
+                {
+                    float age = boss.t;
+                    TickBoss(boss, SevenStep);
+                    if (boss.state == 1 && boss.t < age) attacks++;
+                }
+                Assert(move != R07Move.Ultimate && boss.state == 0 && attacks == expected &&
+                    attacks >= 1 && attacks <= 3 && boss.bossGroupRemaining == 0 &&
+                    boss.bossGroupsUntilUltimate == groups - group - 1,
+                    "an uninterrupted group chains its rolled number of skills before resting");
+            }
+            Assert(SelectR07TestMove(boss, 1.6f, 0) == R07Move.Ultimate,
+                "the next cannon waits for the final group to finish");
         }
 
         PlaceR07Test(boss, R07Move.Shockwave, R07ShockRelease - .03f, 7, 2);
@@ -509,6 +567,7 @@ public partial class KnightLevel
         Assert(boss.bossSurfaceHits == 2, "a Triglav column fractures a wall only when its radius reaches it");
         PlaceR07Test(boss, R07Move.Ram, R07RamStart - .01f, 1);
         BossBounds(out _, out float chargeLimit);
+        x = chargeLimit + 1;
         boss.bossOrigin = chargeLimit;
         boss.x = chargeLimit;
         TickBoss(boss, .02f);
@@ -719,27 +778,126 @@ public partial class KnightLevel
         PlaceSevenPlayer(SevenBossIntroStopX, SevenCurrent.startY);
     }
 
+    void VerifySevenCloseCombat(SevenEnemy chef)
+    {
+        var foe = chef.foe;
+        float start = foe.x;
+        PlaceSevenPlayer(start - 11f, foe.y);
+        for (int i = 0; i < 250 && foe.state == 0 && !EnemyOverlaps(foe); i++) TickSevenEnemy(chef, SevenStep);
+        Assert(foe.state == 0 && foe.x < start && EnemyOverlaps(foe),
+            "a chef closes from eleven units without swinging out of reach");
+        TickSevenEnemy(chef, SevenStep);
+        Assert(foe.state == 1 && !chef.shooting && EnemyOverlaps(foe),
+            "the chef winds up as soon as the melee rectangle reaches the player");
+        for (int strike = 1; strike <= 3; strike++)
+        foreach (int aim in new[] { -1, 1 })
+        {
+            ResetSevenActor(chef, false);
+            face = aim;
+            combo = strike;
+            swingHits.Clear();
+            foe.x = x + aim * .8f;
+            atk = SevenCurrentSlash.HitStart - .001f;
+            TickSevenCombat(0);
+            Assert(foe.hp == foe.maxHP, "close contact is harmless before release");
+            atk = SevenCurrentSlash.HitStart;
+            bool connected = true;
+            for (int step = 0; step <= 30; step++)
+            {
+                foe.x = x + aim * step * .05f;
+                bool overlaps = SevenSlashOverlaps(foe, ActiveSevenSlashBoxes(), out var hit);
+                connected &= overlaps && EnemyBody(foe).Contains(hit);
+            }
+            foe.x = x - aim * 1.5f;
+            Assert(connected && !SevenSlashOverlaps(foe, ActiveSevenSlashBoxes(), out _),
+                $"close strike {strike} covers the forward gap without a back hit, facing {aim}");
+            foe.x = x + aim * .8f;
+            TickSevenCombat(0);
+            TickSevenCombat(0);
+            int damage = strike == 3 ? tuning.thirdAttackDamage : tuning.attackDamage;
+            Assert(foe.hp == Mathf.Max(0, foe.maxHP - damage), "one close slash damages once across multiple ticks");
+            sevenHitStop = 0;
+        }
+        CancelSevenSlash();
+        ClearSevenEnemyHitEffects();
+        ResetSevenActor(chef, false);
+    }
+
+    void VerifyR07HitFeedback(SevenEnemy actor)
+    {
+        var boss = actor.foe;
+        var body = boss.root.Find("R-07 body").GetComponent<SpriteRenderer>();
+        var properties = new MaterialPropertyBlock();
+        foreach (bool phaseTwo in new[] { false, true })
+        {
+            ResetR07(boss);
+            boss.bossHalfHealthUltimateUsed = phaseTwo;
+            boss.hp = phaseTwo ? boss.maxHP / 2 : boss.maxHP;
+            PlaceR07Test(boss, R07Move.Palm, 0, -1.25f, aim: -1);
+            var sound = SevenSlashContact.None;
+            float start = boss.x;
+            ApplySevenSlashDamage(actor, 1, EnemyBody(boss).center, 1, ref sound);
+            PresentR07(boss);
+            body.GetPropertyBlock(properties);
+            Assert(boss.bossHitRemaining > 0 && properties.GetFloat("_BodyFlash") == 1 &&
+                sevenEnemyHitEffects.Count == 1 && boss.state == 1 && boss.x == start,
+                "a damaging slash flashes the boss body with one spark and preserves the windup");
+            TickBoss(boss, .08f);
+            PresentR07(boss);
+            body.GetPropertyBlock(properties);
+            Assert(body.transform.localPosition.x > 0 && boss.x == start && properties.GetFloat("_BodyFlash") == 0 &&
+                (!phaseTwo || properties.GetFloat("_PhaseGlow") == 1),
+                "the visual recoil preserves the hitbox and restores the phase glow");
+            TickBoss(boss, MobRecoilTime - .08f + .001f);
+            PresentR07(boss);
+            Assert(body.transform.localPosition.x == 0, "recoil settles at the original sprite anchor");
+            ClearSevenEnemyHitEffects();
+            boss.state = R07Transforming;
+            int health = boss.hp;
+            ApplySevenSlashDamage(actor, 1, EnemyBody(boss).center, 1, ref sound);
+            Assert(boss.hp == health && boss.bossHitRemaining == 0 && sevenEnemyHitEffects.Count == 0,
+                "an invulnerable boss takes no damage and shows no hit effect");
+        }
+        ResetSevenActor(actor, false);
+        sevenHitStop = 0;
+        ClearR07PlayerReaction();
+    }
+
     IEnumerator VerifyR07Seven()
     {
         while (!PrepareSevenUnderground()) yield return null;
         BeginSeven(false);
+        VerifySevenMultiEnemyCamera();
+        OpenSevenRoom(2);
+        var chef = SevenCurrent.enemies.Find(e => e.foe.hp > 0 && !e.ranged);
+        VerifySevenCloseCombat(chef);
+        VerifySevenContactTell(chef);
+        OpenSevenRoom(3);
+        VerifySevenShotVisibility();
+        var shooter = SevenCurrent.enemies.Find(e => e.foe.hp > 0 && e.ranged);
+        VerifySevenContactTell(shooter);
+        OpenSevenRoom(4);
+        var rammer = SevenCurrent.enemies.Find(e => e.rammer);
+        ResetSevenActor(rammer, false);
+        VerifySevenContactTell(rammer);
         OpenSevenRoom(6);
         UpdateSevenCombatMusic(.5f);
-        Assert(sevenStageMusicScheduled && sevenStageMusicGain == 1, "stage music starts at normal volume");
-        Assert(sevenStageMusicIntro.clip.name == "stage-run-intro" && sevenStageMusic.clip.name == "stage-run-loop" &&
-            sevenStageMusic.loop && !sevenStageMusicIntro.loop &&
-            sevenStageMusicIntro.clip.samples == 338688 && sevenStageMusic.clip.samples == 1016064 &&
-            sevenStageMusic.clip.frequency == 44100 && sevenStageMusicIntro.clip.frequency == 44100,
-            "Run! starts on its opening phrase and repeats the complete beat-aligned arrangement");
+        Assert(!sevenMenuMusic.isPlaying && sevenStageMusicScheduled && sevenStageMusic.loop &&
+            sevenStageMusic.clip != null && sevenStageMusic.clip.samples > 0 && sevenStageMusicGain == 1f,
+            "the regular stage plays a looping track at full music gain without menu overlap");
+        Assert(System.Array.TrueForAll(sevenTones, tone => tone != null),
+            "menu, combat, UI and entrance audio remain available");
         BeginSevenCut(7, "");
         TickSevenCut(.18f);
         UpdateSevenCombatMusic(.18f);
-        Assert(sevenStage == 6 && sevenStageMusicGain > 0 && sevenStageMusicGain < 1 &&
-            sevenBossMusicState == SevenBossMusicState.Stopped, "stage six fades during the outbound portal");
+        Assert(sevenStage == 6 && sevenStageMusicScheduled && sevenStageMusicGain > 0 && sevenStageMusicGain < 1 &&
+            sevenBossMusicState == SevenBossMusicState.Stopped, "the stage loop fades before the Boss entrance");
         TickSevenCut(.19f);
         UpdateSevenCombatMusic(.02f);
         Assert(sevenStage == 7 && !sevenStageMusicScheduled && sevenBossMusicState == SevenBossMusicState.Playing &&
-            !bossEngaged && SevenBossEntrancePending, "boss music starts on arrival before its introduction and combat");
+            sevenBossMusicIntro.clip != null && !sevenBossMusicIntro.loop && sevenMusic.clip != null && sevenMusic.loop &&
+            sevenBossMusicIntro.clip != sevenMusic.clip && !bossEngaged && SevenBossEntrancePending,
+            "the Boss entrance starts a one-shot intro followed by looping music");
         TickSevenCut(1f);
         PresentSeven();
         Assert(SevenBossWalkingIn && cam.WorldToViewportPoint(hero.transform.position).x < 0,
@@ -758,6 +916,7 @@ public partial class KnightLevel
         Assert(bossEngaged && sevenBossIntroRemaining == 0, "the reveal returns controls and starts combat");
         var boss = SevenCurrent.enemies[0].foe;
         Assert(boss.maxHP == tuning.bossHP * 3, "stage seven keeps its authored health multiplier");
+        VerifyR07HitFeedback(SevenCurrent.enemies[0]);
         VerifySevenCrescentCounter(boss);
         VerifyR07Combat(boss);
         PlaceR07Test(boss, R07Move.RamAxe, R07AxeFrameTime(12) + .01f, -2.7f);

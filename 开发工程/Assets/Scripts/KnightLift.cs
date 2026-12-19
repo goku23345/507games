@@ -42,7 +42,6 @@ public partial class KnightLevel {
   x=111.5f;y=-18;grounded=true;liftTime=7.88f;var lowPos=lift.transform.position;lowPos.y=LiftHeight(liftTime);lift.transform.position=lowPos;TickLift(.02f);Assert(y>=-18,"descending lift does not pull a ground rider through floor");
   paused=true;float before=liftTime;Tick(.5f,0,false,true,false,false);Assert(liftTime==before,"pause stops elevator");paused=false;
   ResetAll();Assert(!liftCrossed&&Mathf.Abs(lift.transform.position.y+18)<.001f,"restart resets elevator phase");
-  EnterLower();x=111.5f;y=-13.6f;grounded=true;liftTime=4;TickLift(0);transitionFade=0;showHitboxes=false;SyncPresentation();Visual(.02f);yield return null;ScreenCapture.CaptureScreenshot(RootPath+"mandatory-lift-verified.png");yield return null;
   Debug.Log("LIFT_VERIFY_OK passed="+passedChecks+" failed="+failedChecks);System.IO.File.WriteAllText(RootPath+"lift-verified.json","{\"passed\":"+passedChecks+",\"failed\":"+failedChecks+"}");yield return new WaitForSeconds(.3f);Application.Quit();
  }
 }

@@ -19,15 +19,13 @@ public partial class KnightLevel
     };
     static readonly string[] SevenArrivals =
     {
-        "穿過低頂管道", "地下室鎖門 D1", "跨過地刺，接近射手", "引怪撞開破損門 D2",
-        "查看桌上的文件", "清空下層，搭乘升降台", "找出 R-07 的收招空檔"
+        "穿過低頂管道", "檢查 D1 門禁", "跨過地刺，接近射手", "引怪撞開破損門 D2",
+        "調查閃爍的全息投影", "清空下層，搭乘升降台", "找出 R-07 的收招空檔"
     };
 
     public static string SevenMapStageName(int stage) => SevenTitles[stage - 1];
 
     SevenMapLayout sevenMapLayout;
-    Sprite[] sevenKeyGlintFrames;
-    Sprite SevenKeyGlintFrame => sevenKeyGlintFrames[Mathf.FloorToInt(clock * 24) % sevenKeyGlintFrames.Length];
 
     sealed class SevenRoom
     {
@@ -43,12 +41,14 @@ public partial class KnightLevel
         public readonly List<SevenMapTrap> traps = new List<SevenMapTrap>();
         public readonly List<SevenMapGel> gels = new List<SevenMapGel>();
         public GameObject root;
-        public Transform key;
+        public Transform recorder;
         public float keyReach = 1.55f;
-        public SpriteRenderer keyGlint, keyHalo;
         public Transform doorVisual, doorLamp, exitGate, ramDoorPanel, arenaGate, entranceChain;
         public SpriteRenderer doorOpenArt;
         public Transform stageArt;
+        public Material lampMaterial, sceneryMaterial, actorMaterial;
+        public readonly List<SevenLamp> lamps = new List<SevenLamp>();
+        public int lampStartCooldown;
         public Dictionary<string, Sprite> stageSprites;
         public int artStage;
         public Rect ramDoorBounds;
@@ -69,7 +69,7 @@ public partial class KnightLevel
         public string mapId;
         public bool ranged, shooting, rammer;
         public MobArt art;
-        public SpriteRenderer sprite;
+        public SpriteRenderer sprite, attackTell, attackOutline;
         public bool moving;
         public int moveFacing, hitFacing, hitDirection;
         public float hitAt = float.NegativeInfinity, deathAt;
@@ -146,7 +146,7 @@ public partial class KnightLevel
         bool rammer = false, int customHealth = 0, int customDamage = -1, Color? tint = null,
         SevenEnemyAppearance appearance = SevenEnemyAppearance.FirstVisit, string mapId = null)
     {
-        R07View r07 = source == null ? null : new R07View(room.root.transform);
+        R07View r07 = source == null ? null : new R07View(room.root.transform, room.actorMaterial);
         Transform root = r07 != null ? r07.Root : new GameObject().transform;
         var enemy = new SevenEnemy
         {
@@ -163,6 +163,12 @@ public partial class KnightLevel
             enemy.sprite.sortingOrder = hero.sortingOrder - 1;
             enemy.sprite.sprite = enemy.art.idle[0];
             enemy.sprite.color = tint ?? Color.white;
+            enemy.attackOutline = EnemyAttackTell.CreateOutline(enemy.sprite);
+            enemy.attackTell = new GameObject("技能預警").AddComponent<SpriteRenderer>();
+            enemy.attackTell.transform.SetParent(root, false);
+            enemy.attackTell.sortingLayerID = enemy.sprite.sortingLayerID;
+            enemy.attackTell.sortingOrder = enemy.sprite.sortingOrder + 2;
+            enemy.attackTell.enabled = false;
         }
         root.name = source != null ? "R-07" : rammer ? "衝撞怪" : ranged ? "遠程怪" : "近戰怪";
         var foe = new Foe
@@ -176,22 +182,6 @@ public partial class KnightLevel
         room.enemies.Add(enemy);
     }
 
-    static SpriteRenderer CreateSevenKeyHalo(SpriteRenderer key)
-    {
-        var artwork = PickupArt.PotionHalo;
-        if (artwork == null) return null;
-        var ring = new GameObject("鑰匙霓虹光圈").AddComponent<SpriteRenderer>();
-        ring.transform.SetParent(key.transform, false);
-        ring.sprite = artwork;
-        ring.sortingLayerID = key.sortingLayerID;
-        ring.sortingOrder = key.sortingOrder - 1;
-        float diameter = key.sprite.rect.width / key.sprite.pixelsPerUnit * 1.05f;
-        float scale = diameter * artwork.pixelsPerUnit / artwork.rect.width;
-        ring.transform.localScale = new Vector3(scale, scale, 1);
-        ring.transform.localPosition = Vector3.down * (.08f * key.sprite.rect.height / key.sprite.pixelsPerUnit);
-        return ring;
-    }
-
     void AddSevenCoins(int stage, SevenRoom room, params CoinSpot[] spots)
     {
         foreach (var spot in spots) AddWorldCoin(spot, room.root.transform, stage);
@@ -199,6 +189,7 @@ public partial class KnightLevel
 
     void BuildSevenSurfaceRooms()
     {
+        LoadRecorderArt();
         sevenMapLayout = Resources.Load<SevenMapLayout>(SevenMapLayout.ResourcePath);
         for (int stage = 1; stage < SevenMapCatalog.StageCount; stage++)
         {
@@ -294,10 +285,18 @@ public partial class KnightLevel
                     if (stage == 3 && item.Id == "firing-platform")
                         room.solidFloors.Add(new Rect(position.x - half, room.startY,
                             2f * half, position.y - room.startY));
+                    if (stage == 6 && item.Id == "ambush-ledge")
+                    {
+                        // Keep the passage to the potion open. Only the deck itself is solid.
+                        float depth = room.stageSprites["platform"].rect.height / SevenMapCatalog.StagePixelsPerUnit;
+                        room.solidFloors.Add(new Rect(position.x - half, position.y - depth, place.size.x, depth));
+                    }
                 }
                 break;
             case SevenMapKind.Cover:
                 BuildSevenCover(room, position.x, position.y, place.size.x, place.size.y);
+                room.floors.Add(new Platform(position.x - place.size.x * .5f, position.x + place.size.x * .5f,
+                    position.y + place.size.y));
                 break;
             case SevenMapKind.Enemy:
                 bool rammer = item.Id == SevenMapCatalog.RammerId;
@@ -332,25 +331,17 @@ public partial class KnightLevel
                 BuildSevenMapSavePoint(room, item, position);
                 break;
             case SevenMapKind.Key:
-                if (sevenKeyGlintFrames == null)
-                    sevenKeyGlintFrames = Resources.LoadAll<Sprite>("StageArt/Stage5/key")
-                        .OrderBy(frame => frame.name, System.StringComparer.Ordinal).ToArray();
-                if (sevenKeyGlintFrames.Length > 0)
-                {
-                    const float pixelsPerUnit = SevenMapCatalog.KeyWorldPixelsPerUnit;
-                    var frame = sevenKeyGlintFrames[0];
-                    Vector2 size = frame.rect.size / pixelsPerUnit;
-                    room.keyGlint = DrawSevenNaturalSprite(room, frame, position.x - size.x * .5f,
-                        position.y + size.y * .5f, 4, pixelsPerUnit);
-                }
+                // Keep the original map anchor and hit radius for existing layouts.
                 room.keyReach = customized ? Mathf.Max(.1f, instance.keyReach) : 1.55f;
-                if (room.keyGlint != null)
-                {
-                    room.keyGlint.color = tint ?? Color.white;
-                    room.keyHalo = CreateSevenKeyHalo(room.keyGlint);
-                }
-                room.key = room.keyGlint != null ? room.keyGlint.transform :
-                    SevenBox(room, item.Label, position.x, position.y, -1.7f, item.Size.x, item.Size.y, .24f, SevenGold);
+                float deskY = position.y - SevenMapCatalog.KeyFrameSize.y * .5f;
+                var device = new GameObject("受損實驗紀錄匣").AddComponent<SpriteRenderer>();
+                device.transform.SetParent(room.root.transform, false);
+                device.sprite = recorderSprite;
+                device.transform.position = new Vector3(position.x, deskY + RecorderWidth * .15f, -1.45f);
+                device.transform.localScale = Vector3.one * (RecorderWidth / device.sprite.bounds.size.x);
+                device.sortingOrder = 4;
+                device.color = tint ?? Color.white;
+                room.recorder = device.transform;
                 room.lastX = Mathf.Max(room.lastX, position.x);
                 break;
             case SevenMapKind.Lift:

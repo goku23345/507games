@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: effe6b4f2b054a2c9ca48e85c128c6ad
+AudioImporter:
+  externalObjects: {}
+  serializedVersion: 8
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    sampleRateSetting: 0
+    sampleRateOverride: 0
+    compressionFormat: 0
+    quality: 1
+    conversionMode: 0
+    preloadAudioData: 1
+  platformSettingOverrides: {}
+  forceToMono: 0
+  normalize: 0
+  loadInBackground: 0
+  ambisonic: 0
+  3D: 0
+  userData: "Polargraph by Dyglone | 170 BPM, 480 beats, starts at sample 6974241, beat 96 joins sample 997394 with 24 ms pre-roll | https://dyglone.sakura.ne.jp/soundcloud/Polargraph.mp3 | https://dyglone.sakura.ne.jp/music_rule.html"
+  assetBundleName:
+  assetBundleVariant:

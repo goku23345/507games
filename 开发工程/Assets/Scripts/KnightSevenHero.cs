@@ -102,7 +102,7 @@ public partial class KnightLevel
 
     void ResetSevenHeroPose()
     {
-        hero.sharedMaterial = sevenHeroNormalMaterial;
+        hero.sharedMaterial = SevenActorMaterial;
         sevenHeroJumpAt = sevenHeroLandedAt = sevenHeroCrouchAt = sevenHeroCrouchReleaseAt = -1;
         sevenDodgeStepExtends = sevenDodgeStepSlide = false;
         sevenPipeSlideRecoveryAt = -1;
@@ -128,7 +128,7 @@ public partial class KnightLevel
         bool cannonFlash = r07CannonHitFlash && sevenHitStop > 0;
         bool flash = sevenHeroHitFlashMaterial != null && (cannonFlash ||
             inv > 0 && (hp > 0 || sevenHitStop > 0) && Mathf.Cos((tuning.hitInvulnerability - inv) * 35f) > 0);
-        Material material = flash ? sevenHeroHitFlashMaterial : sevenHeroNormalMaterial;
+        Material material = flash ? sevenHeroHitFlashMaterial : SevenActorMaterial;
         if (hero.sharedMaterial != material) hero.sharedMaterial = material;
         hero.color = sevenParry >= 0 && !flash ? new Color(.73f, .95f, 1) : Color.white;
         sevenHeroDodgeTrail.sprite = null;

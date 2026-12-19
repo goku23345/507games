@@ -11,6 +11,7 @@ Shader "UnderTheMask/R07RiftDissolve"
         [PerRendererData] _RiftCutoff ("Dissolve", Range(0, 1)) = 0
         [PerRendererData] _RiftCharge ("Glow", Range(0, 1)) = 0
         [PerRendererData] _RiftEcho ("Echo", Range(0, 1)) = 0
+        [PerRendererData] _BodyFlash ("Body Hit Flash", Range(0, 1)) = 0
         [PerRendererData] _PhaseGlow ("Phase Two Glow", Range(0, 1)) = 0
         [PerRendererData] _PhaseFrame ("Phase Sprite Bounds", Vector) = (0, 0, 1, 1)
         [PerRendererData] _RiftRegion ("Sprite Region", Vector) = (0, 1, 0, 0)
@@ -27,16 +28,15 @@ Shader "UnderTheMask/R07RiftDissolve"
         Pass
         {
             CGPROGRAM
-            #pragma vertex SpriteVert
+            #pragma target 3.0
+            #pragma vertex ActorVert
             #pragma fragment RiftSprite
             #pragma multi_compile_instancing
             #pragma multi_compile _ ETC1_EXTERNAL_ALPHA
-            #include "UnitySprites.cginc"
-
-            float4 _MainTex_TexelSize;
+            #include "../StageArt/ActorLight.cginc"
             float _RiftCutoff, _RiftCharge, _RiftEcho;
             float4 _RiftRegion, _PhaseFrame;
-            float _PhaseGlow;
+            float _PhaseGlow, _BodyFlash;
 
             float NeighborAlpha(float2 uv, float2 offset)
             {
@@ -50,9 +50,11 @@ Shader "UnderTheMask/R07RiftDissolve"
                            max(NeighborAlpha(uv, float2(0, stepUV.y)), NeighborAlpha(uv, float2(0, -stepUV.y))));
             }
 
-            fixed4 RiftSprite(v2f input) : SV_Target
+            fixed4 RiftSprite(ActorVarying input) : SV_Target
             {
                 fixed4 pixel = SampleSpriteTexture(input.texcoord) * input.color;
+                if (_Room.z > 0 && _RiftEcho < .5 && _BodyFlash < .5)
+                    pixel.rgb = ShadeActor(input, pixel.rgb);
                 float2 pixelIndex = input.texcoord * _MainTex_TexelSize.zw;
                 float2 cell = floor(pixelIndex / float2(3, 2));
                 float coarse = frac(sin(dot(cell, float2(27.63, 91.73))) * 43758.5453);
@@ -66,6 +68,7 @@ Shader "UnderTheMask/R07RiftDissolve"
                 float3 color = lerp(lerp(pixel.rgb, charged, _RiftCharge), float3(.89, .48, 1), spark);
                 color = lerp(color, input.color.rgb * (.51 + .49 * step(.36, pixel.r)), _RiftEcho);
                 float alpha = pixel.a * visible;
+                if (_BodyFlash > .5) return fixed4(alpha, alpha, alpha, alpha);
                 if (_PhaseGlow > .5)
                 {
                     float pulse = .90 + .10 * sin(_Time.y * 3.2);

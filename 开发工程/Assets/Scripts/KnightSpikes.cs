@@ -70,7 +70,7 @@ public partial class KnightLevel {
  {
   int phase = SpikePhaseAt(trap, time);
   strip.GetComponent<Renderer>().sharedMaterial.color = phase == 0 ? new Color(.2f,.85f,.7f) :
-   phase == 1 ? new Color(1,.7f,.1f) : phase == 2 ? new Color(1,.18f,.08f) : new Color(.35f,.4f,.45f);
+   phase == 1 ? EnemyAttackTell.Magenta : phase == 2 ? new Color(1,.32f,.78f) : new Color(.35f,.4f,.45f);
   float extension = phase == 2 ? 1 : phase == 3 ?
    1 - (Mathf.Repeat(time, SpikeDuration(trap)) - trap.safeSeconds - trap.warningSeconds - trap.activeSeconds) / trap.retractSeconds : .02f;
   foreach (var tooth in teeth) tooth.localScale = new Vector3(1, Mathf.Clamp(extension, .02f, 1), 1);
@@ -89,7 +89,6 @@ public partial class KnightLevel {
   ResetAll();Assert(spikeTime==0&&spikeHitCycle==-1,"restart resets trap cycle");
   started=true;x=spikes.transform.position.x-3;y=0;vy=0;grounded=true;spikeTime=2.21f;spikeHitCycle=-1;int beforeHP=hp;
   for(int i=0;i<57;i++){Tick(.02f,1,i==0,true,false,false);Visual(.02f);if(i%3==0)yield return null;}Assert(x>spikes.transform.position.x+spikes.width/2&&hp==beforeHP,"control-driven jump crosses whole trap safely");
-  x=48.5f;y=0;spikeTime=2.4f;transitionFade=0;showHitboxes=true;SyncPresentation();Visual(.02f);yield return null;ScreenCapture.CaptureScreenshot(RootPath+"upper-spikes-verified.png");yield return null;
   Debug.Log("SPIKE_VERIFY_OK passed="+passedChecks+" failed="+failedChecks);System.IO.File.WriteAllText(RootPath+"spikes-verified.json","{\"passed\":"+passedChecks+",\"failed\":"+failedChecks+"}");yield return new WaitForSeconds(.3f);Application.Quit();
  }
 }

@@ -87,10 +87,15 @@ internal sealed partial class R07View
         public Clip clip;
         public float age;
     }
-    static Sprite warningRing, groundWarningSprite, cannonReticleSprite, cannonLaneSprite;
+    static Sprite groundWarningSprite, cannonReticleSprite, cannonLaneSprite;
     internal Transform Root { get; }
 
-    internal R07View(Transform parent)
+    internal SpriteRenderer BodyRenderer => layers[0];
+    internal SpriteRenderer AxeRenderer => layers[2];
+
+    readonly Material actorLight;
+
+    internal R07View(Transform parent, Material actorLight = null)
     {
         Load();
         Root = new GameObject("R-07 / pixel sprites").transform;
@@ -99,6 +104,8 @@ internal sealed partial class R07View
         layers[1] = AddLayer("R-07 trail", 4);
         layers[2] = AddLayer("R-07 axe", 6);
         layers[3] = AddLayer("R-07 flame arc", 5);
+        this.actorLight = actorLight;
+        if (actorLight != null) layers[0].sharedMaterial = layers[2].sharedMaterial = actorLight;
         accent = AddLayer("R-07 charge", 9);
         effect = AddLayer("R-07 wind FX", 12);
         if (windLight == null) windLight = new Material(Resources.Load<Shader>(Resource + "WindLight"));
@@ -111,7 +118,6 @@ internal sealed partial class R07View
             groundWarnings[i].sprite = GroundWarningSprite();
         }
         warning = AddLayer("R-07 skill warning", 11);
-        warning.sprite = WarningRing();
         warning.enabled = false;
         shot = AddLayer("R-07 shockwave", 15);
         shotParticles = AddLayer("R-07 shockwave particles", 16);
@@ -220,36 +226,10 @@ internal sealed partial class R07View
         Set(layer, clip.loop || time < clip.Seconds ? clip.sprites[0, clip.Index(time)] : null, facing, offset);
     }
 
-    static Sprite WarningRing()
+    internal void ShowWarning(float remaining, float duration = .46f, Vector2 offset = default, float scale = 1,
+        Color color = default)
     {
-        if (warningRing != null) return warningRing;
-        const int size = 112;
-        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-        var pixels = new Color32[size * size];
-        for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
-        {
-            float dx = x - 55.5f, dy = y - 55.5f;
-            float edge = Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - 48);
-            if (edge <= 1.9f) pixels[y * size + x] = new Color32(255, 239, 249, 255);
-            else if (edge <= 3.1f) pixels[y * size + x] = new Color32(175, 55, 255, 240);
-            else if (edge <= 5f) pixels[y * size + x] = new Color32(122, 35, 241, 83);
-        }
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        warningRing = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * .5f, PixelsPerUnit);
-        return warningRing;
-    }
-
-    internal void ShowWarning(float progress)
-    {
-        warning.enabled = progress >= 0 && progress < 1;
-        if (!warning.enabled) return;
-        warning.transform.localPosition = new Vector3(0, 1.29f, 0);
-        warning.transform.localScale = new Vector3(Mathf.Lerp(1.45f, 1.04f, progress),
-            Mathf.Lerp(1.82f, 1.33f, progress), 1);
-        warning.color = Color.white;
+        EnemyAttackTell.Show(warning, remaining, duration, offset, scale, color);
     }
 
     static Sprite CannonWarningSprite(bool reticle)
@@ -326,14 +306,13 @@ internal sealed partial class R07View
             new Vector2(.5f, 0), PixelsPerUnit);
     }
 
-    internal void ShowGroundWarning(int column, bool visible, Vector2 offset, bool locked, float age)
+    internal void ShowGroundWarning(int column, bool visible, Vector2 offset, bool locked)
     {
         var marker = groundWarnings[column];
         marker.enabled = visible;
         if (!visible) return;
         marker.transform.localPosition = new Vector3(offset.x, offset.y + .015f, 0);
-        float brightness = locked ? .78f + .22f * Mathf.Cos(age * 28f) : 1f;
-        marker.color = new Color(1, locked ? 1 : .84f, locked ? 1 : .84f, brightness);
+        marker.color = locked ? Color.white : new Color(1, .84f, .84f, .72f);
     }
 
     internal void ShowEruption(int column, float age, int facing, Vector2 worldOffset)

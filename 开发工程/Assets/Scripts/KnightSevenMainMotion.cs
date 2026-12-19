@@ -13,7 +13,8 @@ public partial class KnightLevel
     const int SevenMainOptionFontSize = 46;
     const float SevenMainRowStart = .22f, SevenMainRowStagger = .10f, SevenMainRowDuration = .36f;
     const float SevenMainLogoEnd = .56f;
-    const float SevenMainMusicDownbeat = .12f, SevenMainMusicBeat = 60f / 180f;
+    // Polargraph starts on the downbeat. All accent periods divide its 480-beat loop.
+    const float SevenMainMusicBeat = 60f / 170f;
     const int SevenMainFlowerBeats = 16, SevenMainLogoBeats = 32;
 
     static readonly Rect[] SevenMainParticleRegions =
@@ -43,7 +44,7 @@ public partial class KnightLevel
     readonly System.Random sevenMainRandom = new System.Random();
     readonly List<SevenMainParticle> sevenMainParticles = new List<SevenMainParticle>(80);
     readonly float[] sevenMainRowEmphasis = new float[SevenMainOptionIds.Length];
-    readonly float[] sevenMainNextBurst = new float[SevenMainParticleRegions.Length];
+    int sevenMainLastBeat = -1;
     Texture2D sevenMainParticleAtlas;
     float sevenMainAge, sevenDifficultyProgress;
     int sevenMainHoveredRow = -1;
@@ -68,8 +69,7 @@ public partial class KnightLevel
         sevenMainParallax = Vector2.zero;
         System.Array.Clear(sevenMainRowEmphasis, 0, sevenMainRowEmphasis.Length);
         sevenMainParticles.Clear();
-        for (int i = 0; i < sevenMainNextBurst.Length; i++)
-            sevenMainNextBurst[i] = .25f + i * .24f + SevenMainRandomRange(0, .4f);
+        sevenMainLastBeat = -1;
     }
 
     static Rect SevenMainRowBox(int row) => SevenMainArtBox(1420, 567 + row * 99.18f, 488, 96);
@@ -181,11 +181,14 @@ public partial class KnightLevel
         for (int i = sevenMainParticles.Count - 1; i >= 0; i--)
             if (sevenMainAge >= sevenMainParticles[i].born + sevenMainParticles[i].lifetime)
                 sevenMainParticles.RemoveAt(i);
-        for (int i = 0; i < SevenMainParticleRegions.Length; i++)
+        int beat = Mathf.FloorToInt(SevenMainMusicTime / SevenMainMusicBeat);
+        if (beat != sevenMainLastBeat)
         {
-            if (sevenMainAge < sevenMainNextBurst[i]) continue;
-            SpawnSevenMainParticles(SevenMainParticleRegions[i], sevenMainRandom.Next(4, 8), 0, Mathf.PI);
-            sevenMainNextBurst[i] = sevenMainAge + SevenMainRandomRange(1.15f, 2.25f);
+            sevenMainLastBeat = beat;
+            // Downbeat and the two backbeats. Pointer bursts still respond immediately.
+            int region = (beat % 4) switch { 0 => 0, 1 => 1, 3 => 2, _ => -1 };
+            if (region >= 0)
+                SpawnSevenMainParticles(SevenMainParticleRegions[region], sevenMainRandom.Next(4, 8), 0, Mathf.PI);
         }
     }
 
@@ -285,19 +288,11 @@ public partial class KnightLevel
         return atlas;
     }
 
-    float SevenMainMusicAccentAge(int beats)
-    {
-        if (sevenMenuMusic == null || !sevenMenuMusic.isPlaying || sevenMenuMusic.clip == null)
-            return float.PositiveInfinity;
-        return SevenMainMusicAccentAge(sevenMenuMusic.timeSamples / (float)sevenMenuMusic.clip.frequency, beats);
-    }
+    float SevenMainMusicTime => sevenMenuMusic != null && sevenMenuMusic.isPlaying && sevenMenuMusic.clip != null
+        ? sevenMenuMusic.timeSamples / (float)sevenMenuMusic.clip.frequency
+        : sevenTitleAge;
 
-    static float SevenMainMusicAccentAge(float playbackTime, int beats)
-    {
-        // The accent is measured in the imported loop, and resets with the audio playhead.
-        float elapsed = playbackTime - SevenMainMusicDownbeat;
-        return elapsed < 0 ? float.PositiveInfinity : Mathf.Repeat(elapsed, beats * SevenMainMusicBeat);
-    }
+    float SevenMainMusicAccentAge(int beats) => Mathf.Repeat(SevenMainMusicTime, beats * SevenMainMusicBeat);
 
     static float SevenMainFlowerBurst(float age)
     {
@@ -327,9 +322,10 @@ public partial class KnightLevel
             float settle = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.065f, .34f, age));
             logo = ScaleSevenMainLogo(logo, 1 + .045f * lift * settle);
         }
-        float phase = Mathf.Repeat(time + .15f, 3.6f);
-        float band = Mathf.Lerp(-.49f, 1.11f, phase / .95f);
-        DrawSevenTitleMotion(logo, sevenMainLogo, new Vector4(3, time, phase < .95f ? 1.75f : 0, band),
+        float phase = Mathf.Repeat(age, 8 * SevenMainMusicBeat);
+        const float sweep = 3 * SevenMainMusicBeat;
+        float band = Mathf.Lerp(-.49f, 1.11f, phase / sweep);
+        DrawSevenTitleMotion(logo, sevenMainLogo, new Vector4(3, time, phase < sweep ? 1.75f : 0, band),
             clipToCanvas: true);
     }
 }

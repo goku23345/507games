@@ -397,6 +397,14 @@ public partial class KnightLevel
 
     void OnDestroy()
     {
+        ReleaseSevenGlow();
+        foreach (var room in sevenRooms)
+        {
+            if (room?.lampMaterial != null) Destroy(room.lampMaterial);
+            if (room?.sceneryMaterial != null) Destroy(room.sceneryMaterial);
+            if (room?.actorMaterial != null) Destroy(room.actorMaterial);
+        }
+        if (sevenDoorHinges != null) Destroy(sevenDoorHinges);
         if (sevenHeroHitFlashMaterial != null) Destroy(sevenHeroHitFlashMaterial);
         if (sevenTitleMotion != null) Destroy(sevenTitleMotion);
         if (sevenMainParticleAtlas != null) Destroy(sevenMainParticleAtlas);

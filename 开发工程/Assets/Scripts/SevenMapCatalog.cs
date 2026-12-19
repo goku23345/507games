@@ -104,7 +104,7 @@ public static class SevenMapCatalog
                 room = new SevenMapStage(StageArtX(5, 180.5f) + 1.65f, 0, StageArtX(5, StageCanvasWidth));
                 Floor(room, "ground", StageArtX(5, 0), StageArtX(5, StageCanvasWidth), 0, true);
                 Coin(room, 1, StageArtX(5, 465), .85f);
-                room.Items.Add(new SevenMapItem(SevenMapKind.Key, "underground-key", "地下門鑰匙",
+                room.Items.Add(new SevenMapItem(SevenMapKind.Key, "underground-key", "受損實驗紀錄匣",
                     new Vector2(StageArtX(5, OfficeDeskCenterPixel) + (252f - 304f) / OfficePropPixelsPerUnit,
                         OfficeTabletopY + .05f + KeyFrameSize.y * .5f), KeyFrameSize));
                 return room;

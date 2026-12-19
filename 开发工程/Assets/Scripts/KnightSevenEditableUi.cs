@@ -117,7 +117,7 @@ public partial class KnightLevel
         };
         hp = 70;
         sevenGel = 2;
-        sevenHasKey = true;
+        sevenHasIdCard = true;
         sevenSaved = true;
         sevenEvidence = SevenArchive | SevenFootage | SevenSample;
         sevenItem = 0;

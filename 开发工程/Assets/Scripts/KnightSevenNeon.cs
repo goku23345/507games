@@ -578,9 +578,41 @@ public partial class KnightLevel
             enemy.health.Tick(dt, enemy.foe.maxHP);
     }
 
+    readonly List<Rect> sevenEnemyBars = new List<Rect>();
+
+    static bool SevenEnemyBarVisible(SevenEnemy enemy) =>
+        !enemy.foe.exitGuard && enemy.foe.hp > 0 && enemy.health.Opacity > 0 &&
+        enemy.foe.root.gameObject.activeInHierarchy;
+
+    Rect PlaceSevenEnemyBar(Rect bar)
+    {
+        const float gap = 4;
+        bar.x = Mathf.Clamp(bar.x, 0, NeonUiLayout.CanvasWidth - bar.width);
+        float anchor = Mathf.Clamp(bar.y, 0, NeonUiLayout.CanvasHeight - bar.height);
+        // Prefer stacking above the enemy. Near the top edge, try below instead.
+        for (int direction = -1; direction <= 1; direction += 2)
+        {
+            for (bar.y = anchor; bar.yMin >= 0 && bar.yMax <= NeonUiLayout.CanvasHeight; bar.y += direction * (bar.height + gap))
+            {
+                bool blocked = false;
+                foreach (var other in sevenEnemyBars)
+                {
+                    if (bar.xMax + gap <= other.xMin || bar.xMin >= other.xMax + gap ||
+                        bar.yMax + gap <= other.yMin || bar.yMin >= other.yMax + gap) continue;
+                    blocked = true;
+                    break;
+                }
+                if (blocked) continue;
+                sevenEnemyBars.Add(bar);
+                return bar;
+            }
+        }
+        return bar;
+    }
+
     void DrawSevenEnemyHealth(SevenEnemy enemy)
     {
-        if (enemy.health.Opacity <= 0 || Event.current.type != EventType.Repaint) return;
+        if (Event.current.type != EventType.Repaint || !SevenEnemyBarVisible(enemy)) return;
         var foe = enemy.foe;
         Vector3 p = cam.WorldToViewportPoint(new Vector3(foe.x, foe.y + 3.03f, -1.7f));
         if (p.z <= 0 || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
@@ -589,7 +621,8 @@ public partial class KnightLevel
 
     void DrawSevenEnemyHealth(Rect rect, SevenEnemy enemy)
     {
-        using var layout = NeonMoveGroup("hud.enemy", "小怪生命條", rect);
+        rect = NeonPlace("hud.enemy", "小怪生命條", rect);
+        if (!neonLayoutPreview) rect = PlaceSevenEnemyBar(rect);
         DrawNeonHealthMeter(rect, enemy.foe.hp, enemy.foe.maxHP, enemy.health, NeonRed, compact: true,
             opacity: enemy.health.Opacity);
     }
@@ -611,7 +644,13 @@ public partial class KnightLevel
             NeonFill(new Rect(objective.xMax - 10, objective.y, 10, 2), NeonCyan);
             NeonFill(new Rect(objective.xMax - 2, objective.y, 2, 10), NeonCyan);
             NeonBilingual(new Rect(objective.x + 13, objective.y + 7, 252, 18), "任務目標", "OBJECTIVE", 12, NeonMagenta, true);
-            NeonLabel(new Rect(objective.x + 13, objective.y + 28, 254, 37), SevenHint(), 13, NeonMuted,
+            string mission = SevenMission();
+            if (mission != null)
+            {
+                NeonLabel(new Rect(objective.x + 13, objective.y + 26, 254, 20), mission, 15, NeonInk);
+                NeonLabel(new Rect(objective.x + 13, objective.y + 46, 254, 18), SevenHint(), 12, NeonMuted);
+            }
+            else NeonLabel(new Rect(objective.x + 13, objective.y + 28, 254, 37), SevenHint(), 13, NeonMuted,
                 TextAnchor.UpperLeft, wrap: true);
             NeonLabel(new Rect(objective.x + 13, objective.y + 65, 74, 17), $"{sevenStage:00} / 07", 17, NeonAmber, numbers: true);
             NeonLabel(new Rect(objective.x + 87, objective.y + 65, 180, 17), SevenTitles[sevenStage - 1], 11, NeonAmber);
@@ -651,30 +690,22 @@ public partial class KnightLevel
         }
 
         DrawSevenSupply(new Rect(18, 115, 103, 48), sevenGel, false);
-        if (sevenHasKey && !sevenDoorOpen) DrawSevenSupply(new Rect(132, 115, 96, 48), 1, true);
+        if (sevenHasIdCard && !sevenDoorOpen) DrawSevenSupply(new Rect(132, 115, 96, 48), 1, true);
     }
 
-    void DrawSevenSupply(Rect box, int count, bool isKey)
+    void DrawSevenSupply(Rect box, int count, bool isCard)
     {
-        using var layout = NeonMoveGroup(isKey ? "hud.key" : "hud.gel", isKey ? "地下門鑰匙" : "恢復凝膠", box);
+        using var layout = NeonMoveGroup(isCard ? "hud.key" : "hud.gel", isCard ? "員工 ID 卡" : "恢復凝膠", box);
         Color tint = count > 0 ? NeonCyan : NeonHint;
         NeonFill(box, new Color32(4, 7, 18, 182));
         NeonStroke(box, new Color32(22, 54, 72, 255), 2);
         Rect icon = new Rect(box.x + 11, box.y + 8, 31, 31);
         NeonCutRect(icon, tint, 6);
         NeonCutRect(new Rect(icon.x + 2, icon.y + 2, 27, 27), new Color32(7, 20, 33, 255), 4);
-        if (isKey)
+        if (isCard)
         {
-            if (sevenKeyGlintFrames != null && sevenKeyGlintFrames.Length > 0)
-            {
-                var frame = SevenKeyGlintFrame;
-                Rect rect = frame.rect;
-                var texture = frame.texture;
-                var uv = new Rect(rect.x / texture.width, rect.y / texture.height,
-                    rect.width / texture.width, rect.height / texture.height);
-                GUI.DrawTextureWithTexCoords(NeonPaintRect(new Rect(icon.center.x - 22, icon.center.y - 18, 44, 36)), texture, uv);
-            }
-            else NeonDiamond(icon.center, 6, tint, false);
+            var badge = staffCard != null ? staffCard : Resources.Load<Texture2D>("Recorder/StaffID");
+            NeonTexture(new Rect(icon.center.x - 20, icon.center.y - 13, 40, 26), badge);
         }
         else PickupArt.DrawIcon(NeonPaintRect(icon), PickupArt.Potion(clock));
         NeonLabel(new Rect(box.x + 49, box.y, box.width - 51, box.height), $"x{count:00}", 23,

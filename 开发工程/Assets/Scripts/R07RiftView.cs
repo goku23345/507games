@@ -18,6 +18,7 @@ internal sealed partial class R07View
     static readonly int RiftMode = Shader.PropertyToID("_RiftMode");
     static readonly int RiftEcho = Shader.PropertyToID("_RiftEcho");
     static readonly int RiftRegion = Shader.PropertyToID("_RiftRegion");
+    static readonly int BodyFlash = Shader.PropertyToID("_BodyFlash");
     static readonly int PhaseGlow = Shader.PropertyToID("_PhaseGlow");
     static readonly int PhaseFrame = Shader.PropertyToID("_PhaseFrame");
     static readonly Color RiftGhostColor = new Color(.93f, .61f, 1f);
@@ -61,6 +62,13 @@ internal sealed partial class R07View
         riftEchoes = new[] { AddLayer("R-07 rift near echo", 9), AddLayer("R-07 rift far echo", 6) };
         foreach (var echo in riftEchoes) echo.sharedMaterial = riftDissolveMaterial;
         riftBodyProperties = new MaterialPropertyBlock();
+        if (actorLight != null)
+        {
+            // Keep the room lighting on the body during the phase change, not on portal echoes.
+            riftBodyProperties.SetVectorArray("_Lamps", actorLight.GetVectorArray("_Lamps"));
+            riftBodyProperties.SetVector("_Room", actorLight.GetVector("_Room"));
+            riftBodyProperties.SetFloat("_ArenaFill", actorLight.GetFloat("_ArenaFill"));
+        }
         var echoProperties = new MaterialPropertyBlock();
         echoProperties.SetFloat(RiftEcho, 1);
         foreach (var echo in riftEchoes) echo.SetPropertyBlock(echoProperties);
@@ -237,6 +245,8 @@ internal sealed partial class R07View
         var actor = layers[0];
         riftOriginalMaterial = actor.sharedMaterial;
         actor.sharedMaterial = riftDissolveMaterial;
+        if (actorLight != null) riftBodyProperties.SetVector("_Loss", actorLight.GetVector("_Loss"));
+        riftBodyProperties.SetFloat(BodyFlash, 0);
         riftBodyProperties.SetFloat(PhaseGlow, 0);
         riftBodyProperties.SetFloat(RiftCutoff, cutoff);
         riftBodyProperties.SetFloat(RiftCharge, charge);
@@ -245,6 +255,18 @@ internal sealed partial class R07View
         riftBodyProperties.SetVector(RiftRegion, new Vector4(frame.y / textureHeight, textureHeight / frame.height, 0, 0));
         actor.SetPropertyBlock(riftBodyProperties);
         riftBodyShaded = true;
+    }
+
+    internal void ShowHit(bool flash, float offset)
+    {
+        var actor = layers[0];
+        if (actor.sprite == null) return;
+        actor.transform.localPosition += Vector3.right * offset;
+        if (!flash) return;
+        LoadRiftView();
+        if (!riftBodyShaded) ShadeRiftBody(0, 0);
+        riftBodyProperties.SetFloat(BodyFlash, 1);
+        actor.SetPropertyBlock(riftBodyProperties);
     }
 
     internal void ShowPhaseTwoGlow()

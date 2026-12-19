@@ -27,6 +27,8 @@ public partial class KnightLevel
     bool[] sevenCorruptRows = new bool[SevenSlotCount];
     float sevenMaster = .8f, sevenSfxVolume = .75f, sevenMusicVolume = .55f;
     Font sevenPixelFont, sevenNumberFont;
+    [Header("Optional background music")]
+    [SerializeField] AudioClip menuLoop, stageIntro, stageLoop, bossIntro, bossLoop;
     AudioSource sevenSfx, sevenMusic, sevenBossMusicIntro, sevenMenuMusic, sevenStageMusicIntro, sevenStageMusic;
     SevenBossMusicState sevenBossMusicState;
     bool sevenStageMusicScheduled;
@@ -53,19 +55,24 @@ public partial class KnightLevel
         if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
         sevenSfx = gameObject.AddComponent<AudioSource>();
         sevenMenuMusic = gameObject.AddComponent<AudioSource>();
-        sevenMenuMusic.clip = Resources.Load<AudioClip>("NeonUI/menu-main-loop");
+        sevenMenuMusic.clip = menuLoop != null ? menuLoop : Resources.Load<AudioClip>("NeonUI/polargraph-loop");
         sevenMenuMusic.loop = true;
         sevenMenuMusic.playOnAwake = false;
         sevenStageMusicIntro = gameObject.AddComponent<AudioSource>();
-        sevenStageMusicIntro.clip = Resources.Load<AudioClip>("CombatAudio/stage-run-intro");
+        sevenStageMusicIntro.clip = stageIntro;
         sevenStageMusic = gameObject.AddComponent<AudioSource>();
-        sevenStageMusic.clip = Resources.Load<AudioClip>("CombatAudio/stage-run-loop");
+        sevenStageMusic.clip = stageLoop != null ? stageLoop : Resources.Load<AudioClip>("CombatAudio/last-one-standing-low");
         sevenStageMusic.loop = true;
         sevenStageMusicIntro.playOnAwake = sevenStageMusic.playOnAwake = false;
         sevenBossMusicIntro = gameObject.AddComponent<AudioSource>();
         sevenMusic = gameObject.AddComponent<AudioSource>();
-        sevenBossMusicIntro.clip = Resources.Load<AudioClip>("CombatAudio/boss-r07-intro");
-        sevenMusic.clip = Resources.Load<AudioClip>("CombatAudio/boss-r07-loop");
+        if (bossLoop == null && bossIntro == null)
+        {
+            bossIntro = Resources.Load<AudioClip>("CombatAudio/boss-battle-8-metal-opening");
+            bossLoop = Resources.Load<AudioClip>("CombatAudio/boss-battle-8-metal-loop");
+        }
+        sevenBossMusicIntro.clip = bossIntro;
+        sevenMusic.clip = bossLoop;
         sevenMusic.loop = true;
         sevenBossMusicIntro.playOnAwake = sevenMusic.playOnAwake = sevenSfx.playOnAwake = false;
         sevenTones[(int)SevenTone.StatusLock] = Resources.Load<AudioClip>("CombatAudio/status-lock");
@@ -169,7 +176,7 @@ public partial class KnightLevel
         bool inStage = started && hp > 0 && !sevenComplete && !bossRoom && !leavingStageSix;
         if (bossRoom) StopSevenStageMusic();
         else UpdateSevenStageMusic(inStage, leavingStageSix ? SevenCutArrival : SevenMusicLoopFadeDuration, dt);
-        if (sevenBossMusicIntro == null || sevenBossMusicIntro.clip == null || sevenMusic.clip == null) return;
+        if (sevenMusic.clip == null) return;
         bool victoryExit = sevenComplete && sevenBossMusicState == SevenBossMusicState.Fading;
         if (!started || hp <= 0 || (!bossRoom && !victoryExit))
         {
@@ -199,7 +206,8 @@ public partial class KnightLevel
     static bool SevenMusicReady(AudioSource intro, AudioSource loop)
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
-        return intro.clip.loadState == AudioDataLoadState.Loaded && loop.clip.loadState == AudioDataLoadState.Loaded;
+        return (intro.clip == null || intro.clip.loadState == AudioDataLoadState.Loaded) &&
+            loop.clip.loadState == AudioDataLoadState.Loaded;
 #else
         return true;
 #endif
@@ -208,6 +216,12 @@ public partial class KnightLevel
     static void ScheduleSevenMusic(AudioSource intro, AudioSource loop, float lead = SevenScheduledMusicLeadTime)
     {
         double start = AudioSettings.dspTime + lead;
+        if (intro.clip == null)
+        {
+            if (lead > 0) loop.PlayScheduled(start);
+            else loop.Play();
+            return;
+        }
         if (lead > 0) intro.PlayScheduled(start);
         else intro.Play();
         loop.PlayScheduled(start + intro.clip.samples / (double)intro.clip.frequency);
@@ -215,7 +229,7 @@ public partial class KnightLevel
 
     void UpdateSevenStageMusic(bool shouldPlay, float fadeDuration, float dt)
     {
-        if (sevenStageMusicIntro.clip == null || sevenStageMusic.clip == null) return;
+        if (sevenStageMusic.clip == null) return;
         if (shouldPlay && !sevenStageMusicScheduled && SevenMusicReady(sevenStageMusicIntro, sevenStageMusic))
         {
             sevenStageMusicScheduled = true;
@@ -499,28 +513,28 @@ public partial class KnightLevel
         else if (sevenScreen == SevenScreen.Confirm && sevenConfirmOverMain)
             StepSevenMainMotion(dt, default, false);
         bool back = Input.GetKeyDown(KeyCode.Escape);
-        bool menu = back || Input.GetKeyDown(SevenPadPause);
+        bool menu = back || TouchActive(TouchAction.Pause) || Input.GetKeyDown(SevenPadPause);
         bool bag = Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(SevenPadBag);
         if (sevenCutTime > 0 || sevenEndingRemaining > 0) return true;
         if (sevenScreen == SevenScreen.Play)
         {
-            if (sevenBriefing == SevenBriefing.Archive && menu)
+            if ((sevenBriefing == SevenBriefing.Archive || sevenBriefing == SevenBriefing.LockedDoor) && menu)
             {
-                sevenBriefing = SevenBriefing.None;
-                ClearSevenBufferedActions();
+                DismissRecorderOrDoor();
                 return true;
             }
             if (menu) { SetSevenScreen(SevenScreen.Pause); return true; }
             if (SevenWhiteboxInputLocked)
             {
+                if (sevenBriefing == SevenBriefing.Archive && HandleRecorderNavigation()) return true;
                 if (sevenBriefing != SevenBriefing.None &&
-                    (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
+                    (TouchActive(TouchAction.Use) || Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
                     AdvanceSevenBriefing();
                 return true;
             }
             if (SevenOutskirtsControlLocked)
             {
-                if (sevenOutskirtsLessonOpen && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
+                if (sevenOutskirtsLessonOpen && (TouchActive(TouchAction.Use) || Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(SevenPadInteract)))
                     CloseSevenOutskirtsLesson();
                 return true;
             }

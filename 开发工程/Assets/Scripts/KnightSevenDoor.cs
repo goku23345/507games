@@ -6,6 +6,8 @@ public partial class KnightLevel
     const float SevenUndergroundDoorHeight = 3.05f, SevenUndergroundDoorHalfWidth = 1.05f;
     const float SevenDoorOpeningSeconds = .8f;
     float sevenDoorOpeningRemaining;
+    Material sevenDoorHinges;
+    static readonly int DoorSwingId = Shader.PropertyToID("_Opening");
 
     bool SevenUndergroundDoorOpening => sevenDoorOpeningRemaining > 0;
     bool SevenUndergroundDoorReady => sevenDoorOpen && !SevenUndergroundDoorOpening;
@@ -43,7 +45,8 @@ public partial class KnightLevel
         if (room.doorOpenArt != null)
         {
             room.doorOpenArt.enabled = opening > 0;
-            room.doorVisual.GetComponent<SpriteRenderer>().color = new Color(1, 1, 1, 1 - opening);
+            if (sevenDoorHinges != null) sevenDoorHinges.SetFloat(DoorSwingId, opening);
+            else room.doorVisual.GetComponent<SpriteRenderer>().color = new Color(1, 1, 1, 1 - opening);
         }
         else room.doorVisual.position = new Vector3(room.doorPosition.x, room.doorPosition.y + 1.32f + 2.65f * opening, .4f);
         room.doorVisual.gameObject.SetActive(opening < 1);

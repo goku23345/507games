@@ -58,7 +58,7 @@ public partial class KnightLevel
     const float SevenSavePixelsPerUnit = 96f / SevenMapCatalog.CheckpointHeight;
     Sprite[] sevenSaveLoopSprites, sevenSaveInteractionSprites;
     float[] sevenSaveLoopDurations, sevenSaveInteractionDurations;
-    float sevenKeyPromptPower, sevenDoorPromptPower;
+    float sevenRecorderPromptPower, sevenDoorPromptPower;
 
     readonly HashSet<string> sevenMapPickups = new HashSet<string>(System.StringComparer.Ordinal);
     const string MapCoinPrefix = "coin/";
@@ -66,7 +66,7 @@ public partial class KnightLevel
     void BuildSevenMapSavePoint(SevenRoom room, SevenMapItem item, Vector2 point)
     {
         var checkpoint = new SevenMapSavePoint { id = item.Id, position = point };
-        if (room != sevenRooms[0])
+        if (room != sevenRooms[0] && item.Id != SevenMapCatalog.AuthoredSaveId)
         {
             SevenBox(room, "存檔終端", point.x, point.y + .7f, -.12f, .85f, 1.4f, .7f, SevenFrameColor);
             checkpoint.lamp = SevenBox(room, "存檔指示燈", point.x, point.y + 1.09f, -.51f,
@@ -120,8 +120,8 @@ public partial class KnightLevel
     void TickSevenWorldPrompts(float dt)
     {
         bool interactive = sevenCutTime == 0;
-        sevenKeyPromptPower = StepSevenWorldPromptPower(sevenKeyPromptPower, interactive && AtSevenArchiveDesk(), dt);
-        sevenDoorPromptPower = StepSevenWorldPromptPower(sevenDoorPromptPower, interactive && AtSevenUndergroundDoor(), dt);
+        sevenRecorderPromptPower = StepSevenWorldPromptPower(sevenRecorderPromptPower, interactive && AtSevenArchiveDesk(), dt);
+        sevenDoorPromptPower = StepSevenWorldPromptPower(sevenDoorPromptPower, interactive && AtD1Control(), dt);
         var nearby = interactive && SevenCurrent.savePoints.Count > 0 ? NearbySevenMapSavePoint() : null;
         foreach (var point in SevenCurrent.savePoints)
             point.promptPower = StepSevenWorldPromptPower(point.promptPower, point == nearby, dt);
@@ -222,19 +222,31 @@ public partial class KnightLevel
             Rect bounds = stairs.bounds;
             float highSide = stairs.risesLeft ? bounds.xMin : bounds.xMax;
             float direction = stairs.risesLeft ? -1 : 1;
-            float edge = highSide + tuning.playerHalfWidth * direction;
-            if ((previousX - edge) * direction >= 0 && (x - edge) * direction < 0 &&
+            // The narrow basement recess needs room for the forward-pointing idle blade.
+            // Keep this visual clearance out of the combat hitbox and the walkable treads.
+            float clearance = room.artStage == 6 ? Mathf.Max(tuning.playerHalfWidth, 58f / SevenMapCatalog.StagePixelsPerUnit)
+                : tuning.playerHalfWidth;
+            float edge = highSide + clearance * direction;
+            if ((previousX - highSide) * direction >= 0 && (x - edge) * direction < 0 &&
                 y < bounds.yMax - maxStep && PlayerBody().yMax > bounds.yMin)
                 x = edge;
 
-            if (!grounded || x < bounds.xMin || x > bounds.xMax) continue;
+            if (x < bounds.xMin || x > bounds.xMax || PlayerBody().yMax <= bounds.yMin) continue;
             float top = stairs.TopAt(x);
+            // A jump can hit a higher riser just before landing. Wait at the last clear
+            // position until the feet clear it or normal grounded step-following resumes.
+            if (!grounded)
+            {
+                if (y < top - .031f) x = previousX;
+                continue;
+            }
             bool onTread = previousX >= bounds.xMin && previousX <= bounds.xMax &&
                 Mathf.Abs(y - stairs.TopAt(previousX)) < .04f;
             bool enteringLowSide = (stairs.risesLeft ? previousX > bounds.xMax : previousX < bounds.xMin) &&
                 Mathf.Abs(y - bounds.yMin) < .04f;
             if (onTread || enteringLowSide || top >= y && top - y <= maxStep)
                 y = top;
+            else if (y < top) x = previousX;
         }
     }
 

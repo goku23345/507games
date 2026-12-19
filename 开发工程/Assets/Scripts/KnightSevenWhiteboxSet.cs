@@ -75,11 +75,11 @@ public partial class KnightLevel
         }
         if (stage == 5 && room.stageArt == null)
         {
-            float desk = room.key.position.x;
+            float desk = room.recorder.position.x;
             SevenBox(room, "值班桌", desk, 1.03f, 1.05f, 2.35f, .18f, 1.15f, SevenFrameColor);
             foreach (int side in new[] { -1, 1 })
                 SevenBox(room, "桌腳", desk + .95f * side, .48f, 1.12f, .17f, .96f, .88f, SevenFrameColor);
-            SevenBox(room, "離線文件", desk - .5f, 1.16f, .94f, .51f, .08f, .53f, Color.white);
+            SevenBox(room, "紀錄匣底座", desk - .5f, 1.16f, .94f, .51f, .08f, .53f, Color.white);
         }
         if (stage == 6)
             SevenBox(room, "補給箱", room.startX + 2, .34f + room.startY, 1.1f, 1.12f, .68f, .86f, SevenCrateColor);

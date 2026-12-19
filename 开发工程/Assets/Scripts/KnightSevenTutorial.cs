@@ -28,25 +28,8 @@ public partial class KnightLevel
 
     bool SevenProjectileApproaching()
     {
-        var body = PlayerBody();
         foreach (var shot in sevenShots)
-        {
-            float distance = (body.center.x - shot.x) * Mathf.Sign(shot.vx);
-            if (distance < 0 || distance > 2.9f ||
-                shot.y + SevenShotRadius <= body.yMin || shot.y - SevenShotRadius >= body.yMax)
-                continue;
-
-            var path = new Rect(Mathf.Min(shot.x, body.center.x), shot.y - SevenShotRadius,
-                distance, 2 * SevenShotRadius);
-            bool covered = false;
-            foreach (var cover in SevenCurrent.cover)
-            {
-                if (!cover.Overlaps(path)) continue;
-                covered = true;
-                break;
-            }
-            if (!covered) return true;
-        }
+            if (SevenShotReachesPlayer(shot.position, shot.direction, Mathf.Min(2.9f, shot.remaining * SevenShotSpeed), out _)) return true;
         return false;
     }
 

@@ -14,6 +14,7 @@ public partial class KnightLevel
         public int version = 2, health, gel, evidence, lessons, coinMask, mapStage;
         public SevenCheckpoint checkpoint;
         public SevenDifficulty difficulty;
+        // Retain v2 save field names. "key" is the staff ID and keyReturn is the walk back to D1.
         public bool key, door, keyReturn;
         public int clearedRooms, whiteboxSeen;
         public string[] mapPickups, returnDefeated;
@@ -93,8 +94,8 @@ public partial class KnightLevel
         new SevenSnapshot
         {
             checkpoint = checkpoint, difficulty = sevenDifficulty, gel = gel, health = tuning.playerHP,
-            key = unlock || sevenHasKey, door = unlock || sevenDoorOpen,
-            keyReturn = sevenHasKey && !sevenDoorOpen && checkpoint < SevenCheckpoint.Underground,
+            key = unlock || sevenHasIdCard, door = unlock || sevenDoorOpen,
+            keyReturn = sevenHasIdCard && !sevenDoorOpen && checkpoint < SevenCheckpoint.Underground,
             clearedRooms = sevenClearedRooms, whiteboxSeen = sevenWhiteboxSeen,
             evidence = sevenEvidence, lessons = sevenLessons, coinMask = sevenCoinMask,
             mapPickups = new System.Collections.Generic.List<string>(sevenMapPickups).ToArray(),
@@ -210,7 +211,7 @@ public partial class KnightLevel
         RestoreSevenReturnDefeated(snapshot.returnDefeated);
         if (snapshot.key) sevenClearedRooms |= (1 << 2) | (1 << 3) | (1 << 4);
         sevenWhiteboxSeen = snapshot.whiteboxSeen;
-        sevenHasKey = snapshot.key;
+        sevenHasIdCard = snapshot.key;
         sevenDoorOpen = snapshot.door;
         sevenComplete = snapshot.checkpoint == SevenCheckpoint.Complete;
         SevenMapSavePoint point = null;
@@ -244,7 +245,7 @@ public partial class KnightLevel
 
     void PlaceSevenKeyReturn()
     {
-        PlaceSevenPlayer(SevenCurrent.key.position.x, SevenArchiveGroundY());
+        PlaceSevenPlayer(SevenCurrent.recorder.position.x, SevenArchiveGroundY());
     }
 
     void UseSevenGel()
