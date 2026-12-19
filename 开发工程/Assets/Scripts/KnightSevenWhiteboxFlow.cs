@@ -9,12 +9,18 @@ public partial class KnightLevel
     const float SevenBossIntroDuration = 6f;
     const float SevenCreditsGlitchStart = 1.65f, SevenCreditsRollStart = SevenCreditsGlitchStart + SevenGlitchDuration + 1.1f;
     const float SevenCreditsRollDuration = 21f, SevenEndingDuration = SevenCreditsRollStart + SevenCreditsRollDuration + 3f;
-    static readonly string[] SevenTeamCredits =
+    static readonly (string name, string role)[] SevenTeamCredits =
     {
-        "黎衡", "林子敬", "耿一寧", "陳舒瑞", "谭昕妍", "林依楊", "賴楚君"
+        ("黎衡", "策劃"),
+        ("林子敬", "主美/音效"),
+        ("耿一寧", "UI設計"),
+        ("陳舒瑞", "角色設計/怪物設計"),
+        ("谭昕妍", "角色設計/怪物設計"),
+        ("林依楊", "場景設計"),
+        ("賴楚君", "開場動畫/分鏡")
     };
     const string SevenThanksHeading = "特別鳴謝";
-    const string SevenThanksCredit = "馬立軍老師";
+    static readonly (string name, string role) SevenThanksCredit = ("馬立軍", "指導老師兼配音");
     const float SevenBossWalkIn = 1.6f, SevenBossPanStart = 1.88f, SevenBossLatch = 1.42f, SevenBossArmorLock = 4.87f;
     float SevenBossIntroAge => SevenBossIntroDuration - sevenBossIntroRemaining;
     bool SevenBossEntrancePending => sevenStage == 7 && sevenCutTime > 0 && sevenCutSwapped && !SevenClear();
@@ -187,15 +193,32 @@ public partial class KnightLevel
                 NeonTexture(new Rect(420, 360 - offset - logoHeight * .5f, 440, logoHeight), sevenMainLogo);
             DrawSevenCreditLine(750 - offset, "製作團隊", 36, NeonCyan);
             for (int i = 0; i < SevenTeamCredits.Length; i++)
-                DrawSevenCreditLine(835 + 52 * i - offset, SevenTeamCredits[i], 28, NeonInk);
+                DrawSevenCreditRow(835 + 52 * i - offset, SevenTeamCredits[i]);
             DrawSevenCreditLine(1310 - offset, SevenThanksHeading, 36, NeonCyan);
-            DrawSevenCreditLine(1390 - offset, SevenThanksCredit, 28, NeonInk);
+            DrawSevenCreditRow(1390 - offset, SevenThanksCredit);
             DrawSevenCreditLine(1590 - offset, "ATB-507 期末作品", 30, NeonInk);
             DrawSevenCreditLine(finalLineY - offset, "感謝遊玩", 44, Color.white);
         }
         DrawSevenScreenGlitch(glitchAge, SevenGlitchSwap, SevenGlitchDuration, reveal, useCapture: false);
         if (sevenEndingRemaining < .65f)
             SevenShade(1 - Mathf.SmoothStep(0, 1, sevenEndingRemaining / .65f));
+    }
+
+    void DrawSevenCreditRow(float y, (string name, string role) credit)
+    {
+        if (y < -32 || y > SevenTitleCanvas.height + 32) return;
+        const float nameWidth = 150, roleWidth = 320, gap = 36;
+        float left = SevenTitleCanvas.center.x - (nameWidth + gap + roleWidth) * .5f;
+        DrawSevenCreditCell(new Rect(left, y - 32, nameWidth, 64), credit.name);
+        DrawSevenCreditCell(new Rect(left + nameWidth + gap, y - 32, roleWidth, 64), credit.role);
+    }
+
+    void DrawSevenCreditCell(Rect cell, string text)
+    {
+        const int size = 28;
+        NeonLabel(new Rect(cell.xMin, cell.y, size, cell.height), "［", size, NeonInk, TextAnchor.MiddleCenter);
+        NeonLabel(cell, text, size, NeonInk, TextAnchor.MiddleCenter);
+        NeonLabel(new Rect(cell.xMax - size, cell.y, size, cell.height), "］", size, NeonInk, TextAnchor.MiddleCenter);
     }
 
     void DrawSevenCreditLine(float y, string text, int size, Color color)

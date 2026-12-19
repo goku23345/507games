@@ -1,16 +1,16 @@
-Under the Mask v3.13.1
+Under the Mask v3.13.2
 
 瀏覽器遊玩
-https://0zj-1.github.io/under-the-mask-play/?v=3.13.1
+https://0zj-1.github.io/under-the-mask-play/?v=3.13.2
 
 Windows x64 下載
-https://github.com/goku23345/507games/releases/download/v3.13.1/UnderTheMask-v3.13.1-Windows-x64.zip
+https://github.com/goku23345/507games/releases/download/v3.13.2/UnderTheMask-v3.13.2-Windows-x64.zip
 
 完整解壓 ZIP 後，雙擊 DodgeStudy.exe。請保留旁邊的資料夾及 DLL，無須安裝 Unity。
 遊戲含閃爍燈光與戰鬥特效。
 
 版本說明及 SHA-256
-https://github.com/goku23345/507games/releases/tag/v3.13.1
+https://github.com/goku23345/507games/releases/tag/v3.13.2
 
 早期白模試玩包
 https://github.com/goku23345/507games/releases/tag/whitebox-v0.1.0

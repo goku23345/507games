@@ -1,8 +1,8 @@
 # Under the Mask
 
-**[直接用瀏覽器遊玩](https://0zj-1.github.io/under-the-mask-play/?v=3.13.1)** · **[下載 Windows x64 版](https://github.com/goku23345/507games/releases/download/v3.13.1/UnderTheMask-v3.13.1-Windows-x64.zip)**
+**[直接用瀏覽器遊玩](https://0zj-1.github.io/under-the-mask-play/?v=3.13.2)** · **[下載 Windows x64 版](https://github.com/goku23345/507games/releases/download/v3.13.2/UnderTheMask-v3.13.2-Windows-x64.zip)**
 
-v3.13.1 ｜ ATB-507 小組作品
+v3.13.2 ｜ ATB-507 小組作品
 
 在未來香港的廢棄廠房裡，跟隨陳朗調查受損的實驗紀錄匣，找出通往 R-07 戰場的路。
 
@@ -10,7 +10,7 @@ v3.13.1 ｜ ATB-507 小組作品
 - **Windows 版** 將 ZIP 完整解壓至同一個資料夾，雙擊 `DodgeStudy.exe`。請保留旁邊的資料夾及 DLL，遊玩時無須安裝 Unity。
 - **閃爍提示** 室內燈光及戰鬥特效含閃爍。
 
-[版本說明與 SHA-256](https://github.com/goku23345/507games/releases/tag/v3.13.1) · [Unity 原工程](开发工程/) · [Mac 協作說明](开发工程/说明文档/Mac协作说明.md)
+[版本說明與 SHA-256](https://github.com/goku23345/507games/releases/tag/v3.13.2) · [Unity 原工程](开发工程/) · [Mac 協作說明](开发工程/说明文档/Mac协作说明.md)
 
 ## 開發與編譯
 

@@ -440,9 +440,9 @@ public partial class KnightLevel
         for (int i = 0; i < 480 && sevenEndingRemaining == 0; i++) SevenInput(1);
         Assert(sevenEndingRemaining > 0 && !sevenComplete, "the victory exit begins the credits fade");
         Assert(sevenMainLogo != null && sevenPixelFont != null, "credits load the game logo and pixel typeface");
-        string creditText = "製作團隊" + SevenThanksHeading + SevenThanksCredit +
+        string creditText = "［］製作團隊" + SevenThanksHeading + SevenThanksCredit.name + SevenThanksCredit.role +
             "ATB-507 期末作品感謝遊玩";
-        foreach (var credit in SevenTeamCredits) creditText += credit;
+        foreach (var credit in SevenTeamCredits) creditText += credit.name + credit.role;
         foreach (char c in new System.Collections.Generic.HashSet<char>(creditText))
             Assert(char.IsWhiteSpace(c) || sevenPixelFont.HasCharacter(c), $"pixel credits can display {c}");
         SevenWait(Mathf.CeilToInt((SevenCreditsRollStart + SevenCreditsRollDuration) / SevenStep));
