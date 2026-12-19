@@ -1,0 +1,35 @@
+name: Verify v3.13.1 Windows download
+on:
+  push:
+    branches: [verify/windows-v3.13.1]
+permissions: {}
+jobs:
+  playtest:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - name: Run the published player on Windows x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'v3131.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'v3131'
+          Invoke-WebRequest 'https://github.com/goku23345/507games/releases/download/v3.13.1/UnderTheMask-v3.13.1-Windows-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '5527722BEEE619430C6A6CF440431C65D789BB22AF76DFC53972968F143162B2') { throw 'ZIP checksum mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          foreach ($suite in 'whitebox-flow','r07') {
+            $log = Join-Path $folder "$suite.log"
+            $argsForPlayer = "-verify-$suite -force-d3d11 -screen-fullscreen 0 -screen-width 960 -screen-height 540 -logFile `"$log`""
+            $player = Start-Process -FilePath (Join-Path $folder 'DodgeStudy.exe') -WorkingDirectory $folder -ArgumentList $argsForPlayer -PassThru
+            if (-not $player.WaitForExit(150000)) {
+              Stop-Process -Id $player.Id -Force
+              if (Test-Path $log) { Get-Content $log -Tail 45 }
+              throw "$suite timed out"
+            }
+            $marker = if ($suite -eq 'r07') { 'R07_VERIFY_OK .*failed=0' } else { 'WHITEBOX_FLOW_OK .*failed=0' }
+            if ($player.ExitCode -ne 0 -or !(Select-String -Path $log -Pattern $marker -Quiet) -or (Select-String -Path $log -Pattern '^TEST_FAIL|^Unhandled Exception' -Quiet)) {
+              Get-Content $log -Tail 60
+              throw "$suite exited with $($player.ExitCode)"
+            }
+            (Select-String -Path $log -Pattern $marker).Line
+          }
